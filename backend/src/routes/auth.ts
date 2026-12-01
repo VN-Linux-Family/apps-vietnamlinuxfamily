@@ -1,4 +1,4 @@
-// Auth routes: register, login, verify-email, forgot/reset password, me
+// Auth routes: register, login, verify-email, resend-verification, forgot/reset password, me
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { generateSalt, hashPassword, verifyPassword, signJWT, generateToken } from '../lib/crypto'
@@ -9,6 +9,14 @@ import type { Env, User } from '../types'
 const ADMIN_EMAIL = 'ledungb11@gmail.com'
 
 const auth = new Hono<{ Bindings: Env }>()
+
+// Links in emails point to the site the request came from only when it is one of ours; any other
+// Origin header gets the public site, so nobody can have a reset link sent pointing elsewhere.
+const SITE = 'https://apps.vietnamlinuxfamily.net'
+const DEV_SITES = ['http://localhost:5173', 'http://localhost:5174']
+function siteUrl(origin: string | undefined): string {
+  return origin && DEV_SITES.includes(origin) ? origin : SITE
+}
 
 // --- Register ---
 const registerSchema = z.object({
@@ -41,7 +49,7 @@ auth.post('/register', async (c) => {
   ).bind(id, email.toLowerCase(), password_hash, salt, display_name, role, verify_token).run()
 
   // Send verification email
-  const verifyUrl = `${c.req.header('Origin') || 'https://apps.vietnamlinuxfamily.net'}/verify?token=${verify_token}`
+  const verifyUrl = `${siteUrl(c.req.header('Origin'))}/verify?token=${verify_token}`
   const tmpl = verifyEmailTemplate(display_name, verifyUrl, locale)
   await sendEmail(c.env.RESEND_API_KEY, { to: email, ...tmpl })
 
@@ -120,7 +128,7 @@ auth.post('/forgot-password', async (c) => {
     `UPDATE users SET reset_token = ?, reset_token_expires = ?, updated_at = datetime('now') WHERE id = ?`
   ).bind(reset_token, expires, user.id).run()
 
-  const resetUrl = `${c.req.header('Origin') || 'https://apps.vietnamlinuxfamily.net'}/reset-password?token=${reset_token}`
+  const resetUrl = `${siteUrl(c.req.header('Origin'))}/reset-password?token=${reset_token}`
   const tmpl = resetPasswordTemplate(user.display_name, resetUrl, lang)
   await sendEmail(c.env.RESEND_API_KEY, { to: user.email, ...tmpl })
 
@@ -154,6 +162,29 @@ auth.post('/reset-password', async (c) => {
   ).bind(password_hash, salt, user.id).run()
 
   return c.json({ message: 'Password reset successful' })
+})
+
+// --- Resend the verification email (signed in, not verified yet) ---
+auth.post('/resend-verification', requireAuth, async (c) => {
+  const jwt = c.get('user')
+  const body = await c.req.json<{ locale?: 'vi' | 'en' }>().catch(() => ({}) as { locale?: 'vi' | 'en' })
+  const user = await c.env.DB.prepare('SELECT id, email, display_name, email_verified FROM users WHERE id = ?')
+    .bind(jwt.sub).first<User>()
+  if (!user) return c.json({ error: 'User not found' }, 404)
+  if (user.email_verified) return c.json({ message: 'Already verified', email_verified: true })
+
+  // One email per 5 minutes per account.
+  const limitKey = `verify-mail:${user.id}`
+  if (await c.env.CACHE.get(limitKey)) return c.json({ error: 'Please wait a few minutes before asking again', code: 'too_soon' }, 429)
+  await c.env.CACHE.put(limitKey, '1', { expirationTtl: 300 })
+
+  const verify_token = generateToken()
+  await c.env.DB.prepare(`UPDATE users SET verify_token = ?, updated_at = datetime('now') WHERE id = ?`)
+    .bind(verify_token, user.id).run()
+  const verifyUrl = `${siteUrl(c.req.header('Origin'))}/verify?token=${verify_token}`
+  const tmpl = verifyEmailTemplate(user.display_name, verifyUrl, body.locale === 'en' ? 'en' : 'vi')
+  await sendEmail(c.env.RESEND_API_KEY, { to: user.email, ...tmpl })
+  return c.json({ message: 'Verification email sent' })
 })
 
 // --- Me ---

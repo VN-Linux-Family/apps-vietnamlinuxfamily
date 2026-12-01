@@ -103,4 +103,40 @@ export const api = {
 
   deleteMedia: (mediaId) =>
     request(`/upload/${mediaId}`, { method: 'DELETE' }),
+
+  resendVerification: (locale = 'vi') =>
+    request('/auth/resend-verification', { method: 'POST', body: JSON.stringify({ locale }) }),
+
+  // Alternatives
+  getSoftwareList: () => request('/alternatives'),
+
+  getSoftware: (slug) => request(`/alternatives/${encodeURIComponent(slug)}`),
+
+  proposeSoftware: (data) =>
+    request('/alternatives/software', { method: 'POST', body: JSON.stringify(data) }),
+
+  addAlternative: (slug, appId) =>
+    request(`/alternatives/${encodeURIComponent(slug)}/apps`, { method: 'POST', body: JSON.stringify({ app_id: appId }) }),
+
+  vote: (slug, alternativeId, vote) =>
+    request(`/alternatives/${encodeURIComponent(slug)}/votes`, { method: 'POST', body: JSON.stringify({ alternative_id: alternativeId, vote }) }),
+
+  addNote: (alternativeId, content) =>
+    request('/alternatives/notes', { method: 'POST', body: JSON.stringify({ alternative_id: alternativeId, content }) }),
+
+  // Community help (installers opened on CaramOS computers)
+  getHelpRequests: () => request('/installers/requests'),
+
+  getHelpRequest: (id) => request(`/installers/requests/${encodeURIComponent(id)}`),
+
+  getInstallerHistory: () => request('/installers/history'),
+
+  suggestForRequest: (id, appId) =>
+    request(`/installers/requests/${encodeURIComponent(id)}/suggest`, { method: 'POST', body: JSON.stringify({ app_id: appId }) }),
+
+  // Moderation
+  getModerationQueue: () => request('/moderation/queue'),
+
+  moderate: (kind, id, data) =>
+    request(`/moderation/${kind}/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify(data) }),
 }

@@ -1,22 +1,33 @@
-import { Link } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { useLocale } from '../../i18n/useLocale.jsx'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { useTheme } from '../../hooks/useTheme.jsx'
-import { IconPlus, IconUser, IconLogout, IconGlobe, IconSun, IconMoon } from '../icons'
+import { IconPlus, IconUser, IconLogout, IconGlobe, IconSun, IconMoon, IconShield } from '../icons'
 import './Header.css'
 
 export default function Header() {
   const { t, locale, setLocale } = useLocale()
   const { user, isLoggedIn, logout } = useAuth()
   const { theme, toggleTheme } = useTheme()
+  const isModerator = user?.role === 'admin' || user?.role === 'moderator'
+  const links = (
+    <>
+      <NavLink to="/browse" className="header-link">{locale === 'vi' ? 'Ứng dụng' : 'Apps'}</NavLink>
+      <NavLink to="/alternatives" className="header-link">{locale === 'vi' ? 'Thay thế' : 'Alternatives'}</NavLink>
+      <NavLink to="/community-help" className="header-link">{locale === 'vi' ? 'Cộng đồng giúp tìm' : 'Community help'}</NavLink>
+    </>
+  )
 
   return (
+    <>
     <header className="header">
       <div className="container header-inner">
         <Link to="/" className="header-brand">
           <img src="/vnlf-logo.png" alt="VNLF" className="header-logo" />
           <span className="header-title">{t('appName')}</span>
         </Link>
+
+        <nav className="header-links" aria-label={locale === 'vi' ? 'Mục chính' : 'Main'}>{links}</nav>
 
         <nav className="header-nav">
           <div className="locale-select-wrapper">
@@ -51,6 +62,12 @@ export default function Header() {
                     <IconUser />
                     {t('profile')}
                   </Link>
+                  {isModerator && (
+                    <Link to="/moderation" className="header-dropdown-item">
+                      <IconShield />
+                      {locale === 'vi' ? 'Kiểm duyệt' : 'Moderation'}
+                    </Link>
+                  )}
                   <button onClick={logout} className="header-dropdown-item">
                     <IconLogout />
                     {t('logout')}
@@ -67,5 +84,9 @@ export default function Header() {
         </nav>
       </div>
     </header>
+    <nav className="subnav" aria-label={locale === 'vi' ? 'Mục chính' : 'Main'}>
+      <div className="container subnav-inner">{links}</div>
+    </nav>
+    </>
   )
 }

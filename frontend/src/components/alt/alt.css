@@ -1,0 +1,244 @@
+/* Shared pieces of the alternatives and community help pages */
+
+.alt-icon {
+  border-radius: 10px;
+  object-fit: contain;
+  flex-shrink: 0;
+  background: var(--bg-card);
+}
+
+.alt-icon-letters {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.alt-stack {
+  display: inline-flex;
+}
+
+.alt-stack .alt-icon {
+  border: 2px solid var(--bg-card);
+  border-radius: 8px;
+}
+
+.alt-stack .alt-icon + .alt-icon {
+  margin-left: -8px;
+}
+
+.alt-muted {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.alt-loading {
+  padding: 2rem 0;
+}
+
+.alt-notice {
+  background: var(--accent-light);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem 1rem;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  margin: 0.75rem 0;
+  line-height: 1.55;
+}
+
+.alt-notice a {
+  font-weight: 600;
+}
+
+.alt-link-btn {
+  background: none;
+  border: none;
+  padding: 0.25rem 0.125rem;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-link);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+.alt-link-btn:hover {
+  color: var(--accent-hover);
+}
+
+.alt-link-btn svg {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+}
+
+.alt-danger {
+  color: var(--error);
+}
+
+/* Votes */
+.alt-vote {
+  display: flex;
+  flex-direction: column;
+}
+
+.alt-vote-buttons {
+  display: inline-flex;
+  border: 1.5px solid var(--border-light);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--bg-card);
+  width: fit-content;
+}
+
+.alt-vote-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.4rem 0.75rem;
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.alt-vote-btn + .alt-vote-btn {
+  border-left: 1.5px solid var(--border-light);
+}
+
+.alt-vote-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.alt-flip {
+  transform: rotate(180deg);
+}
+
+.alt-vote-btn:hover {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+.alt-vote-btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--text-on-green);
+}
+
+.alt-vote-down[aria-pressed="true"] {
+  background: var(--beige-700);
+}
+
+.alt-vote-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.alt-vote-count {
+  font-variant-numeric: tabular-nums;
+  min-width: 1ch;
+}
+
+.alt-vote .alt-notice {
+  margin-bottom: 0;
+}
+
+/* App picker */
+.alt-picker {
+  position: relative;
+  max-width: 560px;
+}
+
+.alt-picker-field {
+  position: relative;
+}
+
+.alt-picker-field svg {
+  position: absolute;
+  left: 0.875rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.alt-picker-field .input {
+  width: 100%;
+  padding-left: 2.5rem;
+}
+
+.alt-picker-list {
+  list-style: none;
+  margin-top: 0.375rem;
+  border: 1.5px solid var(--border-light);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+}
+
+.alt-picker-empty {
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.alt-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.5rem 0.875rem;
+  background: none;
+  border: none;
+  border-top: 1px solid var(--border-light);
+  font: inherit;
+  text-align: left;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.alt-picker-list li:first-child .alt-picker-item {
+  border-top: none;
+}
+
+.alt-picker-item.active {
+  background: var(--accent-light);
+}
+
+.alt-picker-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.alt-picker-text strong {
+  font-size: 0.9rem;
+}
+
+.alt-picker-text span {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.alt-picker-add {
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+  flex-shrink: 0;
+}

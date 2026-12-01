@@ -1,14 +1,16 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLocale } from '../i18n/useLocale.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { api } from '../lib/api'
+import { safeNext } from '../lib/alt'
 import './Auth.css'
 
 export default function Login() {
   const { t, locale } = useLocale()
   const { login } = useAuth()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -25,7 +27,7 @@ export default function Login() {
     try {
       const data = await api.login(email, password)
       login(data.user, data.token)
-      navigate('/')
+      navigate(safeNext(params.get('next')))
     } catch (err) {
       setError(err.error || 'Login failed')
     } finally {

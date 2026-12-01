@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "db:init": "wrangler d1 execute vnlf-db --local --file=schema.sql",
-    "db:seed": "wrangler d1 execute vnlf-db --local --file=seed.sql",
+    "test": "node --test 'src/**/*.test.ts' 'tools/**/*.test.mjs'",
+    "db:init": "wrangler d1 execute vnlf-db --local --file=schema.sql && wrangler d1 execute vnlf-db --local --file=migrations/0002_alternatives.sql",
+    "db:seed": "wrangler d1 execute vnlf-db --local --file=seed.sql && wrangler d1 execute vnlf-db --local --file=migrations/0003_alternatives_seed.sql",
     "db:migrate": "wrangler d1 execute vnlf-db --remote --file=schema.sql",
     "db:seed:remote": "wrangler d1 execute vnlf-db --remote --file=seed.sql"
   },

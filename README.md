@@ -77,7 +77,29 @@ that needs it is deployed:
 ```bash
 cd backend
 npx wrangler d1 execute vnlf-db --remote --file=migrations/0001_add_apps_flatpak_id.sql
+npx wrangler d1 execute vnlf-db --remote --file=migrations/0002_alternatives.sql
+npx wrangler d1 execute vnlf-db --remote --file=migrations/0003_alternatives_seed.sql
 ```
+
+### Alternatives and community help
+
+The list of Linux alternatives to Windows/macOS software lives in D1 (`migrations/0002`):
+software, their names, the alternatives with votes and notes, and the help requests that
+CaramOS computers send for installers nobody has an alternative for yet.
+
+- Pages: `/alternatives`, `/alternatives/:slug`, `/alternatives/new`, `/community-help`,
+  `/community-help/:id`, `/moderation` (admins and moderators), `/verify` (the link in the
+  verification email).
+- API: `backend/src/routes/alternatives.ts`, `installers.ts`, `moderation.ts`; the comment at the
+  top of each file lists its routes. `GET /api/alternatives/export` is what the CaramOS App Center
+  downloads to recognise a Windows installer on the computer itself.
+- Voting, adding, notes and proposals need a verified email. Text people type (notes, new
+  program names, installer names from computers) shows only after a moderator approves it.
+- The first list comes from the old frontend list: `node tools/alternatives/make-seed.mjs`
+  writes `migrations/0003_alternatives_seed.sql` from `tools/alternatives/legacy-alternatives.js`
+  and the hand edits in `tools/alternatives/curation.mjs`.
+- Name matching (`src/lib/names.ts`) is shared with the App Center; `yarn test` in `backend/`
+  runs its cases and checks that the seed file is up to date.
 
 ### Flathub ids (install box)
 
@@ -106,6 +128,8 @@ yarn deploy        # Build & deploy to Cloudflare Pages
 - User registration and authentication
 - App submission with icon/screenshot uploads
 - Review and rating system
+- Linux alternatives to Windows/macOS software, with community votes, notes and moderation
+- Community help for Windows installers opened on CaramOS computers
 - Internationalization (Vietnamese & English)
 - Dark mode support
 - Responsive design

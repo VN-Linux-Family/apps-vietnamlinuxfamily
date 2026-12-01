@@ -1,0 +1,54 @@
+// Small helpers shared by the alternatives, installers and moderation routes.
+import type { Context } from 'hono'
+import type { Env } from '../types'
+
+type Ctx = Context<{ Bindings: Env }>
+
+// Public GET answers are kept in Cloudflare's edge cache for `seconds` (no KV writes). Requests that
+// carry a sign-in token are never cached: members see their own votes and fresh counts.
+export async function cachedJson(c: Ctx, seconds: number, build: () => Promise<unknown>): Promise<Response> {
+  const signedIn = !!c.req.header('Authorization')
+  const cache = typeof caches !== 'undefined' ? (caches as unknown as { default: Cache }).default : null
+  const key = new Request(c.req.url, { method: 'GET' })
+  if (!signedIn && cache) {
+    const hit = await cache.match(key)
+    if (hit) return new Response(hit.body, hit)
+  }
+  const data = await build()
+  if (data === null) return c.json({ error: 'Not found' }, 404)
+  const res = new Response(JSON.stringify(data), {
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': signedIn ? 'private, no-store' : `public, max-age=${seconds}`,
+    },
+  })
+  if (!signedIn && cache) c.executionCtx.waitUntil(cache.put(key, res.clone()))
+  return res
+}
+
+// Placeholders for an IN (...) list.
+export function marks(values: unknown[]): string {
+  return values.map(() => '?').join(',')
+}
+
+export function newId(): string {
+  return crypto.randomUUID().replace(/-/g, '')
+}
+
+export async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
+// Plain text from people or computers: one line, no control characters, trimmed, at most max chars.
+export function cleanText(value: unknown, max: number): string {
+  if (typeof value !== 'string') return ''
+  return value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
+}
+
+// How many rows the member wrote into a table in the last day, for daily limits.
+export async function countToday(db: D1Database, table: string, column: string, userId: string): Promise<number> {
+  const row = await db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ? AND created_at > datetime('now', '-1 day')`)
+    .bind(userId).first<{ n: number }>()
+  return row?.n || 0
+}

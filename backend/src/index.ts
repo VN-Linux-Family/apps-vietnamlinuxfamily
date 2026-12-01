@@ -9,6 +9,9 @@ import appsRoutes from './routes/apps'
 import reviewsRoutes from './routes/reviews'
 import uploadRoutes from './routes/upload'
 import categoriesRoutes from './routes/categories'
+import alternativesRoutes from './routes/alternatives'
+import installersRoutes from './routes/installers'
+import moderationRoutes from './routes/moderation'
 
 const app = new Hono<{ Bindings: Env }>()
 
@@ -34,6 +37,9 @@ app.route('/api/apps', appsRoutes)
 app.route('/api', reviewsRoutes)        // /api/apps/:id/reviews, /api/reviews/:id/...
 app.route('/api/upload', uploadRoutes)
 app.route('/api/categories', categoriesRoutes)
+app.route('/api/alternatives', alternativesRoutes)
+app.route('/api/installers', installersRoutes)
+app.route('/api/moderation', moderationRoutes)
 
 // Serve R2 files (local dev — in production use R2 custom domain)
 app.get('/r2/*', async (c) => {
