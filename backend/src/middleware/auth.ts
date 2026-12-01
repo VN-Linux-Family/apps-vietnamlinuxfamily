@@ -48,3 +48,24 @@ export async function requireAdmin(c: Context<{ Bindings: Env }>, next: Next) {
   }
   await next()
 }
+
+// Moderators and admins (use after requireAuth): approve names and notes, hide wrong entries.
+export async function requireModerator(c: Context<{ Bindings: Env }>, next: Next) {
+  const user = c.get('user')
+  if (user.role !== 'admin' && user.role !== 'moderator') {
+    return c.json({ error: 'Moderator access required' }, 403)
+  }
+  await next()
+}
+
+// A verified email (use after requireAuth) for anything other people will see: votes, proposals,
+// notes. Read from the database, so it counts as soon as the link in the email is opened.
+export async function requireVerified(c: Context<{ Bindings: Env }>, next: Next) {
+  const user = c.get('user')
+  const row = await c.env.DB.prepare('SELECT email_verified FROM users WHERE id = ?')
+    .bind(user.sub).first<{ email_verified: number }>()
+  if (!row?.email_verified) {
+    return c.json({ error: 'Verify your email first', code: 'email_unverified' }, 403)
+  }
+  await next()
+}

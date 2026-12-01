@@ -3,12 +3,15 @@ import { Link } from 'react-router-dom'
 import { useLocale } from '../i18n/useLocale.jsx'
 import { api } from '../lib/api'
 import sampleApps, { categories as localCategories, allTags } from '../data/apps'
-import { alternatives } from '../data/alternatives'
 import AppCard from '../components/app/AppCard'
 import { IconSearch, IconTrendingUp, IconAward, IconClock, IconStar, IconChevronRight } from '../components/icons'
 import './Home.css'
 
-const ALT_PICKS = ['Photoshop', 'Microsoft Office', 'Chrome', 'Premiere Pro', 'Notepad++', 'Discord', 'Steam', 'AutoCAD']
+// [page address on /alternatives, label]
+const ALT_PICKS = [
+  ['microsoft-office', 'Microsoft Office'], ['adobe-photoshop', 'Photoshop'], ['unikey', 'UniKey'], ['google-chrome', 'Chrome'],
+  ['internet-download-manager', 'IDM'], ['adobe-premiere-pro', 'Premiere Pro'], ['notepad-plus-plus', 'Notepad++'], ['autocad', 'AutoCAD'],
+]
 
 function transformApp(app) {
   if (!app) return null
@@ -29,7 +32,7 @@ export default function Home() {
   const [searchResults, setSearchResults] = useState([])
   const [loading, setLoading] = useState(true)
   const [searching, setSearching] = useState(false)
-  const [altPick, setAltPick] = useState('Photoshop')
+  const [altPick, setAltPick] = useState(ALT_PICKS[0])
   const [altApps, setAltApps] = useState([])
   const [altLoading, setAltLoading] = useState(false)
 
@@ -53,14 +56,13 @@ export default function Home() {
 
   // Fetch alternative preview apps
   useEffect(() => {
-    if (!altPick || !alternatives[altPick]) return
+    if (!altPick) return
     setAltLoading(true)
-    const slugs = alternatives[altPick].apps.slice(0, 4)
-    Promise.all(slugs.map(slug => api.getApp(slug).catch(() => null)))
-      .then(results => {
-        setAltApps(results.map(transformApp).filter(Boolean))
-        setAltLoading(false)
-      })
+    api.getSoftware(altPick[0])
+      .then(data => Promise.all(data.alternatives.slice(0, 4).map(a => api.getApp(a.app.slug).catch(() => null))))
+      .then(results => setAltApps(results.map(transformApp).filter(Boolean)))
+      .catch(() => setAltApps([]))
+      .finally(() => setAltLoading(false))
   }, [altPick])
 
   // Fetch search results (debounced)
@@ -174,12 +176,12 @@ export default function Home() {
                 : 'Find Linux alternatives for the Windows/Mac software you use'
               }</p>
               <div className="alt-home-chips">
-                {ALT_PICKS.map(name => (
-                  <button key={name}
-                    className={`alt-home-chip${altPick === name ? ' active' : ''}`}
-                    onClick={() => setAltPick(name)}
+                {ALT_PICKS.map(pick => (
+                  <button key={pick[0]}
+                    className={`alt-home-chip${altPick[0] === pick[0] ? ' active' : ''}`}
+                    onClick={() => setAltPick(pick)}
                   >
-                    {name}
+                    {pick[1]}
                   </button>
                 ))}
               </div>
@@ -187,9 +189,9 @@ export default function Home() {
                 <div className="alt-home-preview">
                   <div className="alt-preview-header">
                     <span className="alt-preview-label">
-                      {locale === 'vi' ? 'Thay thế cho' : 'Alternatives for'} <strong>{altPick}</strong>:
+                      {locale === 'vi' ? 'Thay thế cho' : 'Alternatives for'} <strong>{altPick[1]}</strong>:
                     </span>
-                    <Link to={`/alternatives?q=${encodeURIComponent(altPick)}`} className="alt-preview-more">
+                    <Link to={`/alternatives/${altPick[0]}`} className="alt-preview-more">
                       {locale === 'vi' ? 'Xem thêm' : 'See more'} →
                     </Link>
                   </div>
