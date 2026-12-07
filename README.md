@@ -79,6 +79,7 @@ cd backend
 npx wrangler d1 execute vnlf-db --remote --file=migrations/0001_add_apps_flatpak_id.sql
 npx wrangler d1 execute vnlf-db --remote --file=migrations/0002_alternatives.sql
 npx wrangler d1 execute vnlf-db --remote --file=migrations/0003_alternatives_seed.sql
+npx wrangler d1 execute vnlf-db --remote --file=migrations/0004_chitup_office.sql   # CHITUP Office + its place in the alternatives
 ```
 
 ### Alternatives and community help
