@@ -12,9 +12,10 @@ const HINT_DELAY_MS = 4000
 
 // Install box for apps that are on Flathub. Visitors who came from the CaramOS
 // App Center (?from=caramos) see the CaramOS button first, everyone else the
-// terminal command first. Render it with key={flatpakId} so it starts fresh
-// for each app.
-export default function InstallBox({ flatpakId }) {
+// terminal command first. Apps the App Center installs its own way (appCenterId,
+// not on Flathub) get only the CaramOS button. Render it with key={flatpakId ||
+// appCenterId} so it starts fresh for each app.
+export default function InstallBox({ flatpakId, appCenterId }) {
   const { t } = useLocale()
   const [caramosFirst] = useState(isFromCaramos)
   const [copied, setCopied] = useState(false)
@@ -28,7 +29,7 @@ export default function InstallBox({ flatpakId }) {
     clearTimeout(copyTimer.current)
   }, [])
 
-  const command = terminalInstallCommand(flatpakId)
+  const command = flatpakId ? terminalInstallCommand(flatpakId) : ''
   // Fresh Ubuntu installs may not have curl ("curl: command not found").
   const [curlBefore, curlAfter = ''] = t('curlMissing').split('{command}')
 
@@ -55,9 +56,9 @@ export default function InstallBox({ flatpakId }) {
 
   const caramosButton = (
     <a
-      href={caramosInstallUrl(flatpakId)}
+      href={caramosInstallUrl(flatpakId || appCenterId)}
       onClick={onCaramosClick}
-      className={caramosFirst ? 'btn btn-primary btn-lg' : 'btn btn-secondary'}
+      className={caramosFirst || !flatpakId ? 'btn btn-primary btn-lg' : 'btn btn-secondary'}
     >
       <IconDownload /> {t('installOnCaramos')}
     </a>
@@ -65,9 +66,22 @@ export default function InstallBox({ flatpakId }) {
 
   const hint = showHint && (
     <p className="install-box-hint" role="status">
-      {t(caramosFirst ? 'caramosHintBelow' : 'caramosHintAbove')}
+      {t(!flatpakId ? 'caramosHintUpdate' : caramosFirst ? 'caramosHintBelow' : 'caramosHintAbove')}
     </p>
   )
+
+  if (!flatpakId) {
+    return (
+      <section className="install-box" aria-labelledby="install-box-title">
+        <h2 id="install-box-title" className="install-box-title">{t('install')}</h2>
+        <div className="install-box-caramos">
+          {caramosButton}
+          {hint}
+        </div>
+        <p className="install-box-note">{t('appCenterOnly')}</p>
+      </section>
+    )
+  }
 
   const terminal = (
     <div className="install-box-terminal">

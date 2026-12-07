@@ -59,6 +59,8 @@ const en = {
   curlMissing: 'If it says curl is missing, run {command} first.',
   caramosHintBelow: 'App Center did not open? Update CaramOS to the latest version, or use the command below.',
   caramosHintAbove: 'App Center did not open? Update CaramOS to the latest version, or use the command above.',
+  caramosHintUpdate: 'App Center did not open? Update CaramOS to the latest version, then click again.',
+  appCenterOnly: 'This app is not on Flathub. The CaramOS App Center downloads the official build from the developer and installs it for you. On other Linux systems, download it from the developer\'s website.',
   downloadFlatpakref: 'Download the .flatpakref file',
   flatpakrefHint: 'opens in your software manager',
   viewScript: 'Read cai.sh',

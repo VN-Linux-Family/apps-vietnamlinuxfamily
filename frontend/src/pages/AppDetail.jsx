@@ -9,7 +9,7 @@ import InstallBox from '../components/app/InstallBox'
 import { marked } from 'marked'
 import StarRating from '../components/app/StarRating'
 import { IconArrowLeft, IconShield, IconExternalLink, IconDownload, IconCode, IconCopy, IconCheck, IconTerminal, IconReply, IconThumbsUp, IconFlag } from '../components/icons'
-import { isValidFlatpakId, isFlathubUrl, usesSnap } from '../lib/install'
+import { appCenterIdFor, isValidFlatpakId, isFlathubUrl, usesSnap } from '../lib/install'
 import './AppDetail.css'
 
 export default function AppDetail() {
@@ -111,6 +111,8 @@ export default function AppDetail() {
 
   // On Flathub: the install box replaces the plain install command.
   const flatpakId = isValidFlatpakId(app.flatpak_id) ? app.flatpak_id : null
+  // Not on Flathub, but the CaramOS App Center installs it its own way.
+  const appCenterId = flatpakId ? null : appCenterIdFor(app)
   // Not on Flathub and the command is "snap install …": say it fails on Mint/CaramOS.
   const snapOnly = !flatpakId && usesSnap(app.install_command)
   const snapAltUrl = [app.download_url, app.website_url].find(u => u && !/snapcraft\.io/.test(u))
@@ -161,11 +163,13 @@ export default function AppDetail() {
           </div>
         </div>
 
-        {flatpakId && <InstallBox key={flatpakId} flatpakId={flatpakId} />}
+        {(flatpakId || appCenterId) && (
+          <InstallBox key={flatpakId || appCenterId} flatpakId={flatpakId} appCenterId={appCenterId} />
+        )}
 
         <div className="app-detail-actions">
           {app.download_url && (
-            <a href={app.download_url} target="_blank" rel="noopener" className={flatpakId ? 'btn btn-secondary' : 'btn btn-primary btn-lg'}>
+            <a href={app.download_url} target="_blank" rel="noopener" className={flatpakId || appCenterId ? 'btn btn-secondary' : 'btn btn-primary btn-lg'}>
               {isFlathubUrl(app.download_url)
                 ? <><IconExternalLink /> {t('flathubPage')}</>
                 : <><IconDownload /> {t('download')}</>}

@@ -30,6 +30,16 @@ const SITE = 'https://apps.vietnamlinuxfamily.net'
 // CaramOS machines update the App Center by themselves every day).
 export const caramosInstallUrl = (id) => `caramos-app://install/${id}`
 
+// Apps that are not on Flathub but that the CaramOS App Center installs its own
+// way. The link carries the App Center's id, which is the site slug here.
+// App Center 1.1.0 and later know chitup-office.
+const APP_CENTER_IDS = new Set(['chitup-office'])
+
+// The App Center id for an app without a Flathub id, or null.
+export function appCenterIdFor(app) {
+  return app && !app.flatpak_id && APP_CENTER_IDS.has(app.slug) ? app.slug : null
+}
+
 // For every other distribution: public/cai.sh sets up Flatpak and Flathub
 // when they are missing, then runs "flatpak install -y flathub <id>".
 export const terminalInstallCommand = (id) => `curl -fsSL ${SITE}/cai.sh | bash -s ${id}`
