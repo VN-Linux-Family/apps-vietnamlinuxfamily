@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useLocale } from '../i18n/useLocale.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { api } from '../lib/api'
-import { caramosInstallUrl } from '../lib/install'
+import { appCenterIdFor, caramosInstallUrl } from '../lib/install'
 import { tr } from '../lib/alt'
 import { AppIcon, AppPicker, ContributeNotice, Loading, VoteButtons, useContributor } from '../components/alt/parts'
 import { IconArrowLeft, IconDownload, IconShield } from '../components/icons'
@@ -134,8 +134,8 @@ function AltRow({ alt, slug, onChange, onHidden, isModerator }) {
           </Link>
           {desc && <p className="alt-row-desc">{desc}</p>}
         </div>
-        {app.flatpak_id && (
-          <a href={caramosInstallUrl(app.flatpak_id)} className="btn btn-secondary btn-sm alt-row-install">
+        {(app.flatpak_id || appCenterIdFor(app)) && (
+          <a href={caramosInstallUrl(app.flatpak_id || appCenterIdFor(app))} className="btn btn-secondary btn-sm alt-row-install">
             <IconDownload /> {tr(locale, 'Cài trên CaramOS', 'Install on CaramOS')}
           </a>
         )}
