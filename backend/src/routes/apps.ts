@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { requireAuth } from '../middleware/auth'
 import type { Env, App } from '../types'
+import { cachedJson, forgetCached } from '../lib/http'
 
 const apps = new Hono<{ Bindings: Env }>()
 
@@ -41,11 +42,8 @@ async function fetchAppsWithIcon(db: any, sql: string, params: unknown[] = []) {
 }
 
 // --- Homepage Data ---
-apps.get('/homepage', async (c) => {
-  // Try cache
-  const cached = await c.env.CACHE.get('homepage', 'json')
-  if (cached) return c.json(cached)
-
+// Kept in Cloudflare's edge cache for 10 min (no KV writes).
+apps.get('/homepage', (c) => cachedJson(c, 600, async () => {
   const db = c.env.DB
 
   const baseSel = `SELECT a.*, c.slug as category_slug, c.name_vi as category_name_vi, c.name_en as category_name_en, c.color as category_color,
@@ -86,14 +84,10 @@ apps.get('/homepage', async (c) => {
   // Filter out empty categories
   const byCategoryFiltered = byCategory.filter(c => c.apps.length > 0)
 
-  const result = { popular, editors_picks: editorsPicks, newest, by_category: byCategoryFiltered }
-
-  // Cache 10 min
-  await c.env.CACHE.put('homepage', JSON.stringify(result), { expirationTtl: 600 })
-
-  return c.json(result)
-})
-apps.get('/', async (c) => {
+  return { popular, editors_picks: editorsPicks, newest, by_category: byCategoryFiltered }
+}))
+// Lists and searches, kept in Cloudflare's edge cache for a minute (no KV writes).
+apps.get('/', (c) => cachedJson(c, 60, async () => {
   const q = c.req.query('q')?.trim()
   const category = c.req.query('category')
   const tag = c.req.query('tag')
@@ -103,13 +97,6 @@ apps.get('/', async (c) => {
   const page = Math.max(1, parseInt(c.req.query('page') || '1'))
   const limit = Math.min(50, Math.max(1, parseInt(c.req.query('limit') || '12')))
   const offset = (page - 1) * limit
-
-  // Try cache for non-search requests
-  const cacheKey = `apps:${q || ''}:${category || ''}:${tag || ''}:${sort}:${page}:${limit}`
-  if (!q) {
-    const cached = await c.env.CACHE.get(cacheKey, 'json')
-    if (cached) return c.json(cached)
-  }
 
   // Build query
   const conditions: string[] = []
@@ -167,27 +154,16 @@ apps.get('/', async (c) => {
   // Enrich apps with tags, packages, icons in batch
   const appList = await enrichApps(c.env.DB, results.results || [])
 
-  const response = {
+  return {
     apps: appList,
     pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
   }
-
-  // Cache non-search results for 1 min
-  if (!q) {
-    await c.env.CACHE.put(cacheKey, JSON.stringify(response), { expirationTtl: 60 })
-  }
-
-  return c.json(response)
-})
+}))
 
 // --- App Detail ---
-apps.get('/:slug', async (c) => {
+// Kept in Cloudflare's edge cache for 5 min (no KV writes); a change to the app clears this data centre's copy.
+apps.get('/:slug', (c) => cachedJson(c, 300, async () => {
   const slug = c.req.param('slug')
-
-  // Try cache first
-  const cacheKey = `app:${slug}`
-  const cached = await c.env.CACHE.get(cacheKey, 'json')
-  if (cached) return c.json(cached)
 
   const app = await c.env.DB.prepare(`
     SELECT a.*, c.slug as category_slug, c.name_vi as category_name_vi, c.name_en as category_name_en, c.color as category_color,
@@ -198,7 +174,7 @@ apps.get('/:slug', async (c) => {
     WHERE a.slug = ?
   `).bind(slug).first()
 
-  if (!app) return c.json({ error: 'App not found' }, 404)
+  if (!app) return null
 
   // Fetch related data in parallel
   const [tags, pkgs, media, reviews] = await Promise.all([
@@ -230,11 +206,8 @@ apps.get('/:slug', async (c) => {
     reviews: reviewList,
   }
 
-  // Cache for 5 min
-  await c.env.CACHE.put(cacheKey, JSON.stringify(result), { expirationTtl: 300 })
-
-  return c.json(result)
-})
+  return result
+}))
 
 // --- Create App ---
 // Flathub app id, same rule as flatpak itself and frontend/public/cai.sh:
@@ -371,7 +344,7 @@ apps.put('/:id', requireAuth, async (c) => {
 
   // Invalidate cache
   const appData = await c.env.DB.prepare('SELECT slug FROM apps WHERE id = ?').bind(appId).first<App>()
-  if (appData) await c.env.CACHE.delete(`app:${appData.slug}`)
+  if (appData) await forgetCached(c, `/api/apps/${encodeURIComponent(appData.slug)}`)
 
   return c.json({ message: 'App updated' })
 })
@@ -388,7 +361,7 @@ apps.delete('/:id', requireAuth, async (c) => {
   }
 
   await c.env.DB.prepare('DELETE FROM apps WHERE id = ?').bind(appId).run()
-  await c.env.CACHE.delete(`app:${app.slug}`)
+  await forgetCached(c, `/api/apps/${encodeURIComponent(app.slug)}`)
 
   return c.json({ message: 'App deleted' })
 })

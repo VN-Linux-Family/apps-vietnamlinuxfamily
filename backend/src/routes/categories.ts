@@ -1,24 +1,15 @@
-// Categories route with KV caching
+// Categories, kept in Cloudflare's edge cache for an hour (no KV writes), each with its number of apps.
 import { Hono } from 'hono'
 import type { Env } from '../types'
+import { cachedJson } from '../lib/http'
 
 const categories = new Hono<{ Bindings: Env }>()
 
-categories.get('/', async (c) => {
-  // Try cache first (1 hour TTL)
-  const cached = await c.env.CACHE.get('categories', 'json')
-  if (cached) return c.json(cached)
-
+categories.get('/', (c) => cachedJson(c, 3600, async () => {
   const result = await c.env.DB.prepare(
-    'SELECT * FROM categories ORDER BY id'
+    'SELECT c.*, (SELECT COUNT(*) FROM apps a WHERE a.category_id = c.id) AS app_count FROM categories c ORDER BY c.id'
   ).all()
-
-  const data = result.results || []
-
-  // Cache for 1 hour
-  await c.env.CACHE.put('categories', JSON.stringify(data), { expirationTtl: 3600 })
-
-  return c.json(data)
-})
+  return result.results || []
+}))
 
 export default categories
