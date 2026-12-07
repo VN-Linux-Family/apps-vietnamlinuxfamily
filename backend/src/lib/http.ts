@@ -26,6 +26,18 @@ export async function cachedJson(c: Ctx, seconds: number, build: () => Promise<u
   return res
 }
 
+// Drops one cached public answer from this data centre's edge cache; the other data centres keep theirs until it
+// expires (seconds to minutes). No KV: its free plan allows 1,000 writes and deletes a day.
+export async function forgetCached(c: Ctx, path: string): Promise<void> {
+  const cache = typeof caches !== 'undefined' ? (caches as unknown as { default: Cache }).default : null
+  if (!cache) return
+  try {
+    await cache.delete(new Request(new URL(path, c.req.url).toString(), { method: 'GET' }))
+  } catch {
+    // a cache that cannot be cleared only serves the old answer a little longer
+  }
+}
+
 // Placeholders for an IN (...) list.
 export function marks(values: unknown[]): string {
   return values.map(() => '?').join(',')

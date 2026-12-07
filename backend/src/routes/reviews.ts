@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { requireAuth } from '../middleware/auth'
 import type { Env } from '../types'
+import { forgetCached } from '../lib/http'
 
 const reviews = new Hono<{ Bindings: Env }>()
 
@@ -47,7 +48,7 @@ reviews.post('/apps/:id/reviews', requireAuth, async (c) => {
   `).bind(appId, appId, appId).run()
 
   // Invalidate cache
-  await c.env.CACHE.delete(`app:${(app as any).slug}`)
+  await forgetCached(c, `/api/apps/${encodeURIComponent((app as any).slug)}`)
 
   return c.json({ id, message: 'Review created' }, 201)
 })
@@ -76,7 +77,7 @@ reviews.post('/reviews/:id/reply', requireAuth, async (c) => {
 
   // Invalidate cache for the app
   const app = await c.env.DB.prepare('SELECT slug FROM apps WHERE id = ?').bind((review as any).app_id).first()
-  if (app) await c.env.CACHE.delete(`app:${(app as any).slug}`)
+  if (app) await forgetCached(c, `/api/apps/${encodeURIComponent((app as any).slug)}`)
 
   return c.json({ id, message: 'Reply created' }, 201)
 })
@@ -103,7 +104,7 @@ reviews.post('/reviews/:id/helpful', requireAuth, async (c) => {
     ).bind(reviewId).run()
     // Invalidate cache
     const app = await c.env.DB.prepare('SELECT slug FROM apps WHERE id = ?').bind((review as any).app_id).first()
-    if (app) await c.env.CACHE.delete(`app:${(app as any).slug}`)
+    if (app) await forgetCached(c, `/api/apps/${encodeURIComponent((app as any).slug)}`)
     return c.json({ message: 'Helpful removed', helpful: false })
   } else {
     // Add vote
@@ -113,7 +114,7 @@ reviews.post('/reviews/:id/helpful', requireAuth, async (c) => {
       .bind(reviewId).run()
     // Invalidate cache
     const app = await c.env.DB.prepare('SELECT slug FROM apps WHERE id = ?').bind((review as any).app_id).first()
-    if (app) await c.env.CACHE.delete(`app:${(app as any).slug}`)
+    if (app) await forgetCached(c, `/api/apps/${encodeURIComponent((app as any).slug)}`)
     return c.json({ message: 'Helpful added', helpful: true })
   }
 })
@@ -145,7 +146,7 @@ reviews.delete('/reviews/:id', requireAuth, async (c) => {
   `).bind(appId, appId, appId).run()
 
   const app = await c.env.DB.prepare('SELECT slug FROM apps WHERE id = ?').bind(appId).first()
-  if (app) await c.env.CACHE.delete(`app:${(app as any).slug}`)
+  if (app) await forgetCached(c, `/api/apps/${encodeURIComponent((app as any).slug)}`)
 
   return c.json({ message: 'Review deleted' })
 })

@@ -2,6 +2,7 @@
 import { Hono } from 'hono'
 import { requireAuth } from '../middleware/auth'
 import type { Env } from '../types'
+import { forgetCached } from '../lib/http'
 
 const upload = new Hono<{ Bindings: Env }>()
 
@@ -53,7 +54,7 @@ upload.post('/icon', requireAuth, async (c) => {
 
   // Invalidate cache
   const appData = await c.env.DB.prepare('SELECT slug FROM apps WHERE id = ?').bind(appId).first()
-  if (appData) await c.env.CACHE.delete(`app:${(appData as any).slug}`)
+  if (appData) await forgetCached(c, `/api/apps/${encodeURIComponent((appData as any).slug)}`)
 
   return c.json({ url: imageUrl, message: 'Icon uploaded' })
 })
@@ -102,7 +103,7 @@ upload.post('/screenshot', requireAuth, async (c) => {
 
   // Invalidate cache
   const appData = await c.env.DB.prepare('SELECT slug FROM apps WHERE id = ?').bind(appId).first()
-  if (appData) await c.env.CACHE.delete(`app:${(appData as any).slug}`)
+  if (appData) await forgetCached(c, `/api/apps/${encodeURIComponent((appData as any).slug)}`)
 
   return c.json({ id: fileId, url: imageUrl, message: 'Screenshot uploaded' })
 })
@@ -128,7 +129,7 @@ upload.delete('/:id', requireAuth, async (c) => {
 
   // Delete from DB
   await c.env.DB.prepare('DELETE FROM app_media WHERE id = ?').bind(mediaId).run()
-  await c.env.CACHE.delete(`app:${(media as any).app_slug}`)
+  await forgetCached(c, `/api/apps/${encodeURIComponent((media as any).app_slug)}`)
 
   return c.json({ message: 'Media deleted' })
 })
