@@ -4,13 +4,19 @@ import type { Env } from '../types'
 
 type Ctx = Context<{ Bindings: Env }>
 
+// The CaramOS App Center's User-Agent: `CaramOS-App-Center/<version>` (caramos_app_center/apps_api.py).
+export const APP_CENTER_AGENT = 'CaramOS-App-Center/'
+
 // Public GET answers are kept in Cloudflare's edge cache for `seconds` (no KV writes). Requests that
-// carry a sign-in token are never cached: members see their own votes and fresh counts.
+// carry a sign-in token are never cached: members see their own votes and fresh counts. Neither are the App
+// Center's: it keeps what it reads on the computer, and with one cache a stale answer has one place to look.
 export async function cachedJson(c: Ctx, seconds: number, build: () => Promise<unknown>): Promise<Response> {
   const signedIn = !!c.req.header('Authorization')
-  const cache = typeof caches !== 'undefined' ? (caches as unknown as { default: Cache }).default : null
+  const appCenter = (c.req.header('User-Agent') ?? '').startsWith(APP_CENTER_AGENT)
+  const shared = !signedIn && !appCenter
+  const cache = shared && typeof caches !== 'undefined' ? (caches as unknown as { default: Cache }).default : null
   const key = new Request(c.req.url, { method: 'GET' })
-  if (!signedIn && cache) {
+  if (cache) {
     const hit = await cache.match(key)
     if (hit) return new Response(hit.body, hit)
   }
@@ -19,10 +25,10 @@ export async function cachedJson(c: Ctx, seconds: number, build: () => Promise<u
   const res = new Response(JSON.stringify(data), {
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': signedIn ? 'private, no-store' : `public, max-age=${seconds}`,
+      'Cache-Control': signedIn ? 'private, no-store' : appCenter ? 'no-store' : `public, max-age=${seconds}`,
     },
   })
-  if (!signedIn && cache) c.executionCtx.waitUntil(cache.put(key, res.clone()))
+  if (cache) c.executionCtx.waitUntil(cache.put(key, res.clone()))
   return res
 }
 

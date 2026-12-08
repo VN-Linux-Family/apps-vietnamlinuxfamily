@@ -83,14 +83,14 @@ test('past D1\'s string limit the index is built from one row per app, the same 
   assert.equal(await buildIndex(d1(db, { oneString: false }) as any), await buildIndex(d1(db) as any))
 })
 
-test('writeIndex writes the file with its type, cache time and date, and each run writes it again', async () => {
+test('writeIndex writes the file with its type, no-store and its date, and each run writes it again', async () => {
   const db = database()
   const env = { DB: d1(db), MEDIA: new FakeR2() } as any
   await writeIndex(env, new Date('2026-12-08T06:00:00Z'))
   const object = env.MEDIA.objects.get(INDEX_KEY)
   assert.equal(object.body, await buildIndex(d1(db) as any))
   assert.equal(object.httpMetadata.contentType, 'application/json; charset=utf-8')
-  assert.equal(object.httpMetadata.cacheControl, 'public, max-age=300')
+  assert.equal(object.httpMetadata.cacheControl, 'no-store')   // the App Center's copy is the only one
   assert.deepEqual(object.customMetadata, { generated: '2026-12-08T06:00:00.000Z' })
 
   db.exec(`UPDATE apps SET short_desc = 'Văn bản, bảng tính, trình chiếu' WHERE id = 'a1'`)

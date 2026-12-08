@@ -59,10 +59,11 @@ export async function buildIndex(db: D1Database): Promise<string> {
 }
 
 // Writes the file. An unchanged file is written again too: comparing it would cost more CPU than the write, which is
-// one of the free plan's million R2 writes a month.
+// one of the free plan's million R2 writes a month. no-store: the App Center keeps its copy on the computer (an hour
+// fresh), and nothing between keeps another, so a stale list has one place to look.
 export async function writeIndex(env: Pick<Env, 'DB' | 'MEDIA'>, now: Date = new Date()): Promise<void> {
   await env.MEDIA.put(INDEX_KEY, await buildIndex(env.DB), {
-    httpMetadata: { contentType: 'application/json; charset=utf-8', cacheControl: 'public, max-age=300' },
+    httpMetadata: { contentType: 'application/json; charset=utf-8', cacheControl: 'no-store' },
     customMetadata: { generated: now.toISOString() },
   })
 }
