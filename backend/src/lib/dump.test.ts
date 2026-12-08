@@ -3,7 +3,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { buildIndex, writeIndex, INDEX_KEY } from './dump.ts'
 
@@ -20,6 +19,9 @@ function database(): DatabaseSync {
               '2026-01-01 00:00:00'),
              ('a2', 'chitup-office', 'CHITUP Office', 'Của người Việt', NULL, NULL, NULL, 1, NULL, NULL, NULL, 0, 0, 0, 'u1',
               '2026-02-01 00:00:00');
+    UPDATE apps SET download_url = 'https://www.libreoffice.org/download', source_code_url = 'https://git.libreoffice.org',
+                    license = 'MPL-2.0' WHERE id = 'a1';
+    UPDATE apps SET download_url = 'https://chitup.com/tai-ve' WHERE id = 'a2';
     INSERT INTO app_media (id, app_id, type, image_url, sort_order) VALUES
       ('m1', 'a1', 'icon', 'https://dl.flathub.org/media/lo.png', 0),
       ('m2', 'a1', 'screenshot', 'https://dl.flathub.org/media/lo-1.png', 1);
@@ -27,13 +29,18 @@ function database(): DatabaseSync {
   return db
 }
 
-// The part of the D1 binding that dump.ts uses.
-function d1(db: DatabaseSync) {
+// The part of the D1 binding that dump.ts uses. oneString: false makes the whole-file query fail, as a file over D1's
+// 2,000,000-byte string limit would.
+function d1(db: DatabaseSync, { oneString = true } = {}) {
   const prepare = (sql: string) => {
     let params: unknown[] = []
     const statement = {
       bind(...values: unknown[]) { params = values; return statement },
       async all() { return { results: db.prepare(sql).all(...(params as any[])) } },
+      async first() {
+        if (!oneString) throw new Error('D1_ERROR: string or blob too big: SQLITE_TOOBIG')
+        return db.prepare(sql).get(...(params as any[])) ?? null
+      },
     }
     return statement
   }
@@ -43,17 +50,13 @@ function d1(db: DatabaseSync) {
 class FakeR2 {
   objects = new Map<string, { body: string, httpMetadata: any, customMetadata: any }>()
   puts = 0
-  async head(key: string) {
-    const object = this.objects.get(key)
-    return object ? { customMetadata: object.customMetadata } : null
-  }
-  async put(key: string, body: Uint8Array, options: any) {
+  async put(key: string, body: string, options: any) {
     this.puts++
-    this.objects.set(key, { body: new TextDecoder().decode(body), ...options })
+    this.objects.set(key, { body, ...options })
   }
 }
 
-test('the index lists every category with its number of apps, and every app newest first without NULLs', async () => {
+test('the index lists every category with its number of apps, and every app newest first, slim', async () => {
   const index = JSON.parse(await buildIndex(d1(database()) as any))
   assert.equal(index.version, 1)
   assert.deepEqual(index.categories, [
@@ -65,28 +68,33 @@ test('the index lists every category with its number of apps, and every app newe
     slug: 'libreoffice', name: 'LibreOffice', short_desc: 'Bộ ứng dụng văn phòng', short_desc_en: 'Office suite',
     flatpak_id: 'org.libreoffice.LibreOffice', icon_url: 'https://dl.flathub.org/media/lo.png',
     website_url: 'https://www.libreoffice.org', avg_rating: 4.5, review_count: 2, category_slug: 'office',
-    is_featured: 0, is_verified: 1,
+    is_verified: 1,
   })
-  // No NULL members, and nothing an app list does not need: no long descriptions, screenshots or install commands.
-  assert.deepEqual(Object.keys(index.apps[0]).sort(),
-    ['avg_rating', 'category_slug', 'is_featured', 'is_verified', 'name', 'review_count', 'short_desc', 'slug'])
+  // Nothing NULL, zero or false, and nothing a list does not need: no long descriptions, screenshots, licence, source
+  // code link or install command; the download link only for an app that is not on Flathub.
+  assert.deepEqual(index.apps[0], {
+    slug: 'chitup-office', name: 'CHITUP Office', short_desc: 'Của người Việt', download_url: 'https://chitup.com/tai-ve',
+    category_slug: 'office',
+  })
 })
 
-test('writeIndex writes the file once, and again only when its content changes', async () => {
+test('past D1\'s string limit the index is built from one row per app, the same file', async () => {
+  const db = database()
+  assert.equal(await buildIndex(d1(db, { oneString: false }) as any), await buildIndex(d1(db) as any))
+})
+
+test('writeIndex writes the file with its type, cache time and date, and each run writes it again', async () => {
   const db = database()
   const env = { DB: d1(db), MEDIA: new FakeR2() } as any
-  assert.equal(await writeIndex(env, new Date('2026-12-08T06:00:00Z')), true)
+  await writeIndex(env, new Date('2026-12-08T06:00:00Z'))
   const object = env.MEDIA.objects.get(INDEX_KEY)
+  assert.equal(object.body, await buildIndex(d1(db) as any))
   assert.equal(object.httpMetadata.contentType, 'application/json; charset=utf-8')
   assert.equal(object.httpMetadata.cacheControl, 'public, max-age=300')
-  assert.equal(object.customMetadata.sha256, createHash('sha256').update(object.body).digest('hex'))
-  assert.equal(object.customMetadata.generated, '2026-12-08T06:00:00.000Z')
-
-  assert.equal(await writeIndex(env), false)
-  assert.equal(env.MEDIA.puts, 1)
+  assert.deepEqual(object.customMetadata, { generated: '2026-12-08T06:00:00.000Z' })
 
   db.exec(`UPDATE apps SET short_desc = 'Văn bản, bảng tính, trình chiếu' WHERE id = 'a1'`)
-  assert.equal(await writeIndex(env), true)
+  await writeIndex(env)
   assert.equal(env.MEDIA.puts, 2)
   assert.match(env.MEDIA.objects.get(INDEX_KEY).body, /Văn bản, bảng tính, trình chiếu/)
 })

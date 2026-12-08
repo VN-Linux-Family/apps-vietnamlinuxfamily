@@ -89,11 +89,12 @@ bucket, `https://apps-media.vietnamlinuxfamily.net/data/v1/index.json`, and sear
 computer: no Worker, KV or D1 per search. `backend/src/lib/dump.ts` writes it:
 
 - The cron trigger in `backend/wrangler.json` runs every 30 minutes; adding, changing or deleting
-  an app, and changing its icon, rewrites it at once. The object is replaced only when its
-  content changed (the sha256 in its metadata).
+  an app, and changing its icon, rewrites it at once.
 - It holds every category with its number of apps, and every app without its long description,
-  screenshots, reviews or install command. An app's page still comes from `GET /api/apps/:slug`.
-- D1 builds the JSON of each row, so the Worker stays within the free plan's 10 ms of CPU.
+  screenshots, reviews, licence, source code link or install command. An app's page still comes
+  from `GET /api/apps/:slug`. About 450 KB (110 KB gzipped) for 977 apps.
+- D1 builds the whole file as one string, so the Worker stays within the free plan's 10 ms of CPU.
+  Past D1's 2,000,000-byte string limit (about 3,000 apps) it is built from one row per app.
 - `yarn test` runs the SQL on SQLite with `schema.sql`. To try the cron locally:
   `npx wrangler dev --test-scheduled`, then open `http://localhost:8787/__scheduled` and
   `http://localhost:8787/r2/data/v1/index.json`.
