@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { requireAuth } from '../middleware/auth'
 import type { Env } from '../types'
 import { forgetCached } from '../lib/http'
+import { refreshIndexLater } from '../lib/dump'
 
 const upload = new Hono<{ Bindings: Env }>()
 
@@ -55,6 +56,7 @@ upload.post('/icon', requireAuth, async (c) => {
   // Invalidate cache
   const appData = await c.env.DB.prepare('SELECT slug FROM apps WHERE id = ?').bind(appId).first()
   if (appData) await forgetCached(c, `/api/apps/${encodeURIComponent((appData as any).slug)}`)
+  refreshIndexLater(c.env, c.executionCtx)   // the index holds each app's icon
 
   return c.json({ url: imageUrl, message: 'Icon uploaded' })
 })
@@ -130,6 +132,7 @@ upload.delete('/:id', requireAuth, async (c) => {
   // Delete from DB
   await c.env.DB.prepare('DELETE FROM app_media WHERE id = ?').bind(mediaId).run()
   await forgetCached(c, `/api/apps/${encodeURIComponent((media as any).app_slug)}`)
+  if ((media as any).type === 'icon') refreshIndexLater(c.env, c.executionCtx)
 
   return c.json({ message: 'Media deleted' })
 })

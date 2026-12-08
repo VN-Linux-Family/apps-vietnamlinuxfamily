@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { requireAuth } from '../middleware/auth'
 import type { Env, App } from '../types'
 import { cachedJson, forgetCached } from '../lib/http'
+import { refreshIndexLater } from '../lib/dump'
 
 const apps = new Hono<{ Bindings: Env }>()
 
@@ -280,6 +281,7 @@ apps.post('/', requireAuth, async (c) => {
     await c.env.DB.batch(stmts)
   }
 
+  refreshIndexLater(c.env, c.executionCtx)
   return c.json({ id, slug, message: 'App created' }, 201)
 })
 
@@ -345,6 +347,7 @@ apps.put('/:id', requireAuth, async (c) => {
   // Invalidate cache
   const appData = await c.env.DB.prepare('SELECT slug FROM apps WHERE id = ?').bind(appId).first<App>()
   if (appData) await forgetCached(c, `/api/apps/${encodeURIComponent(appData.slug)}`)
+  refreshIndexLater(c.env, c.executionCtx)
 
   return c.json({ message: 'App updated' })
 })
@@ -362,6 +365,7 @@ apps.delete('/:id', requireAuth, async (c) => {
 
   await c.env.DB.prepare('DELETE FROM apps WHERE id = ?').bind(appId).run()
   await forgetCached(c, `/api/apps/${encodeURIComponent(app.slug)}`)
+  refreshIndexLater(c.env, c.executionCtx)
 
   return c.json({ message: 'App deleted' })
 })

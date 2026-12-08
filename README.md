@@ -82,6 +82,22 @@ npx wrangler d1 execute vnlf-db --remote --file=migrations/0003_alternatives_see
 npx wrangler d1 execute vnlf-db --remote --file=migrations/0004_chitup_office.sql   # CHITUP Office + its place in the alternatives
 ```
 
+### App list for the CaramOS App Center (`data/v1/index.json`)
+
+The CaramOS App Center downloads the whole list of apps as one static file from the media
+bucket, `https://apps-media.vietnamlinuxfamily.net/data/v1/index.json`, and searches it on the
+computer: no Worker, KV or D1 per search. `backend/src/lib/dump.ts` writes it:
+
+- The cron trigger in `backend/wrangler.json` runs every 30 minutes; adding, changing or deleting
+  an app, and changing its icon, rewrites it at once. The object is replaced only when its
+  content changed (the sha256 in its metadata).
+- It holds every category with its number of apps, and every app without its long description,
+  screenshots, reviews or install command. An app's page still comes from `GET /api/apps/:slug`.
+- D1 builds the JSON of each row, so the Worker stays within the free plan's 10 ms of CPU.
+- `yarn test` runs the SQL on SQLite with `schema.sql`. To try the cron locally:
+  `npx wrangler dev --test-scheduled`, then open `http://localhost:8787/__scheduled` and
+  `http://localhost:8787/r2/data/v1/index.json`.
+
 ### Alternatives and community help
 
 The list of Linux alternatives to Windows/macOS software lives in D1 (`migrations/0002`):
