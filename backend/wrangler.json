@@ -21,6 +21,9 @@
 			"id": "82a87aab8e1d442fa17fb0198a4c26b4"
 		}
 	],
+	"triggers": {
+		"crons": ["*/30 * * * *"]
+	},
 	"observability": {
 		"logs": {
 			"enabled": false,

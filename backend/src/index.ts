@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { logger } from 'hono/logger'
 import type { Env } from './types'
+import { writeIndex } from './lib/dump'
 
 import authRoutes from './routes/auth'
 import appsRoutes from './routes/apps'
@@ -62,4 +63,10 @@ app.onError((err, c) => {
   return c.json({ error: 'Internal server error' }, 500)
 })
 
-export default app
+export default {
+  fetch: app.fetch,
+  // The cron trigger in wrangler.json: data/v1/index.json in R2, for the CaramOS App Center (lib/dump.ts).
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(writeIndex(env))
+  },
+}
