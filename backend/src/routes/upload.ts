@@ -4,6 +4,7 @@ import { requireAuth } from '../middleware/auth'
 import type { Env } from '../types'
 import { forgetCached } from '../lib/http'
 import { refreshIndexLater } from '../lib/dump'
+import { iconKey, iconUrl, deleteIcons, deleteOldIconsLater } from '../lib/icons'
 
 const upload = new Hono<{ Bindings: Env }>()
 
@@ -38,8 +39,9 @@ upload.post('/icon', requireAuth, async (c) => {
   if (!ext) return c.json({ error: 'Invalid file type. Allowed: PNG, JPG, WebP, SVG' }, 400)
   if (file.size > ICON_MAX_SIZE) return c.json({ error: 'Icon max size is 200KB' }, 400)
 
-  // Upload to R2
-  const key = `icons/${appId}.${ext}`
+  // Upload to R2, at a new address: the bytes at an address never change (lib/icons.ts)
+  const replaced = await iconUrl(c.env.DB, appId)
+  const key = iconKey(appId, crypto.randomUUID().replace(/-/g, ''), ext)
   await c.env.MEDIA.put(key, file.stream(), {
     httpMetadata: { contentType: file.type },
   })
@@ -57,6 +59,7 @@ upload.post('/icon', requireAuth, async (c) => {
   const appData = await c.env.DB.prepare('SELECT slug FROM apps WHERE id = ?').bind(appId).first()
   if (appData) await forgetCached(c, `/api/apps/${encodeURIComponent((appData as any).slug)}`)
   refreshIndexLater(c.env, c.executionCtx)   // the index holds each app's icon
+  deleteOldIconsLater(c.env, c.executionCtx, appId, [imageUrl, replaced])
 
   return c.json({ url: imageUrl, message: 'Icon uploaded' })
 })
@@ -132,7 +135,12 @@ upload.delete('/:id', requireAuth, async (c) => {
   // Delete from DB
   await c.env.DB.prepare('DELETE FROM app_media WHERE id = ?').bind(mediaId).run()
   await forgetCached(c, `/api/apps/${encodeURIComponent((media as any).app_slug)}`)
-  if ((media as any).type === 'icon') refreshIndexLater(c.env, c.executionCtx)
+  if ((media as any).type === 'icon') {
+    // An icon: its files go too, with the one it replaced, which stays until the next upload (lib/icons.ts)
+    c.executionCtx.waitUntil(deleteIcons(c.env.MEDIA, (media as any).app_id)
+      .catch((err) => console.error('old icons not deleted:', err)))
+    refreshIndexLater(c.env, c.executionCtx)
+  }
 
   return c.json({ message: 'Media deleted' })
 })
