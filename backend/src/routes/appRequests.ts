@@ -1,6 +1,6 @@
 // "Nhờ tìm app": apps a CaramOS computer looked for in its App Center and did not find.
 //   POST /api/app-requests                 from the App Center, when its user pressed "Nhờ tìm app":
-//                                          { name, note? } -> { request: { id, status } }
+//                                          { name, note? } -> { request: { id, state, app } }
 //   GET  /api/app-requests/status?ids=…    the App Center asks how its own requests are going
 //   GET  /api/app-requests                 the public list: being looked for, and recently answered
 //
@@ -46,7 +46,8 @@ appRequests.post('/', async (c) => {
   if (limit === 'too_many') return c.json({ error: 'Too many requests, try later', code: 'rate_limited' }, 429)
   const counted = limit === 'new'
 
-  let request = await db.prepare('SELECT id, status, outcome, app_id FROM help_requests WHERE group_key = ?').bind(group).first<Row>()
+  let request = await db.prepare(`SELECT r.id, r.status, r.outcome, r.app_id, a.slug, a.name, a.flatpak_id, a.app_center_id
+      FROM help_requests r LEFT JOIN apps a ON a.id = r.app_id WHERE r.group_key = ?`).bind(group).first<Row>()
   const statements = []
   if (!request) {
     request = { id: newId(), status: 'pending', outcome: null, app_id: null }
@@ -60,8 +61,20 @@ appRequests.post('/', async (c) => {
     statements.push(db.prepare(`INSERT INTO help_request_uses (id, request_id, content) VALUES (?, ?, ?)`).bind(newId(), request.id, note))
   }
   if (statements.length) await db.batch(statements)
-  return c.json({ request: { id: request.id, state: stateOf(request) }, counted }, 201)
+  return c.json({ request: answer(request), counted }, 201)
 })
+
+// A request as the App Center sees it: its state and, once found, the app and the id that installs it.
+function answer(r: Row) {
+  const state = stateOf(r)
+  return {
+    id: r.id,
+    state,
+    app: state === 'found' && r.slug
+      ? { slug: r.slug, name: r.name, install_id: installId(r), url: `${SITE}/app/${r.slug}` }
+      : null,
+  }
+}
 
 // --- Status, for the App Center ---
 appRequests.get('/status', (c) => cachedJson(c, 60, async () => {
@@ -70,18 +83,7 @@ appRequests.get('/status', (c) => cachedJson(c, 60, async () => {
   const rows = await c.env.DB.prepare(`SELECT r.id, r.status, r.outcome, r.app_id, a.slug, a.name, a.flatpak_id, a.app_center_id
       FROM help_requests r LEFT JOIN apps a ON a.id = r.app_id
       WHERE r.kind = 'app' AND r.id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all<Row>()
-  return {
-    requests: rows.results.map(r => {
-      const state = stateOf(r)
-      return {
-        id: r.id,
-        state,
-        app: state === 'found' && r.slug
-          ? { slug: r.slug, name: r.name, install_id: installId(r), url: `${SITE}/app/${r.slug}` }
-          : null,
-      }
-    }),
-  }
+  return { requests: rows.results.map(answer) }
 }))
 
 // --- The public list ---
