@@ -2,7 +2,9 @@
 //   POST /api/app-requests                 from the App Center, when its user pressed "Nhờ tìm app":
 //                                          { name, note? } -> { request: { id, state, app } }
 //   GET  /api/app-requests/status?ids=…    the App Center asks how its own requests are going
-//   GET  /api/app-requests                 the public list: being looked for, and recently answered
+//   GET  /api/app-requests                 the public list: being looked for (with the apps members
+//                                          suggested, POST /api/installers/requests/:id/suggest), and
+//                                          recently answered
 //
 // The requests are rows of help_requests with kind 'app' (migrations/0005), moderated on the
 // Moderation page like the Windows installers: a new name stays private until a moderator approves
@@ -90,14 +92,16 @@ appRequests.get('/status', (c) => cachedJson(c, 60, async () => {
 // Names nobody has checked yet stay private (pending); hidden ones are never shown.
 appRequests.get('/', (c) => cachedJson(c, 60, async () => {
   const db = c.env.DB
-  const [open, answered, uses] = await Promise.all([
-    db.prepare(`SELECT id, product_name, ask_count, first_asked_at, last_asked_at FROM help_requests
-      WHERE kind = 'app' AND status = 'open' ORDER BY ask_count DESC, last_asked_at DESC LIMIT 100`).all<Row>(),
+  const [open, answered, uses, suggested] = await Promise.all([
+    db.prepare(`SELECT r.id, r.product_name, r.ask_count, r.first_asked_at, r.last_asked_at, s.slug AS software_slug
+      FROM help_requests r LEFT JOIN software s ON s.id = r.software_id AND s.status = 'approved'
+      WHERE r.kind = 'app' AND r.status = 'open' ORDER BY r.ask_count DESC, r.last_asked_at DESC LIMIT 100`).all<Row>(),
     db.prepare(`SELECT r.id, r.product_name, r.ask_count, r.last_asked_at, r.outcome, a.slug, a.name
       FROM help_requests r LEFT JOIN apps a ON a.id = r.app_id
       WHERE r.kind = 'app' AND r.status = 'resolved' ORDER BY r.last_asked_at DESC LIMIT 20`).all<Row>(),
     db.prepare(`SELECT u.request_id, u.content FROM help_request_uses u JOIN help_requests r ON r.id = u.request_id
       WHERE u.status = 'approved' AND r.kind = 'app' AND r.status = 'open' ORDER BY u.created_at DESC`).all<Row>(),
+    suggestionsOf(db),
   ])
   const notesOf: Record<string, string[]> = {}
   for (const u of uses.results) {
@@ -106,7 +110,8 @@ appRequests.get('/', (c) => cachedJson(c, 60, async () => {
   }
   return {
     searching: open.results.map(r => ({ id: r.id, name: r.product_name, ask_count: r.ask_count,
-      first_asked_at: r.first_asked_at, last_asked_at: r.last_asked_at, notes: notesOf[r.id] || [] })),
+      first_asked_at: r.first_asked_at, last_asked_at: r.last_asked_at, notes: notesOf[r.id] || [],
+      software: r.software_slug ? { slug: r.software_slug } : null, suggested: suggested[r.id] || [] })),
     answered: answered.results.map(r => ({
       id: r.id, name: r.product_name, ask_count: r.ask_count, last_asked_at: r.last_asked_at,
       state: r.outcome === 'no_linux' ? 'no_linux' : 'found',
@@ -114,5 +119,22 @@ appRequests.get('/', (c) => cachedJson(c, 60, async () => {
     })),
   }
 }))
+
+// The apps members suggested for the open app requests, best first (votes on the request's page):
+// { request id: [{ slug, name, votes }] }, at most 5 each. Moderation shows them as one-click answers.
+export async function suggestionsOf(db: D1Database): Promise<Record<string, { slug: string, name: string, votes: number }[]>> {
+  const rows = await db.prepare(`SELECT r.id AS request_id, p.slug, p.name, a.up_count - a.down_count AS votes
+      FROM help_requests r
+      JOIN alternatives a ON a.software_id = r.software_id AND a.status = 'visible'
+      JOIN apps p ON p.id = a.app_id
+      WHERE r.kind = 'app' AND r.status IN ('pending', 'open')
+      ORDER BY r.id, a.is_same DESC, votes DESC, a.created_at`).all<Row>()
+  const out: Record<string, { slug: string, name: string, votes: number }[]> = {}
+  for (const row of rows.results) {
+    const list = (out[row.request_id] ||= [])
+    if (list.length < 5) list.push({ slug: row.slug, name: row.name, votes: row.votes })
+  }
+  return out
+}
 
 export default appRequests

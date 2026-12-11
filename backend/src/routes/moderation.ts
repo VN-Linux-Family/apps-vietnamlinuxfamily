@@ -12,6 +12,7 @@ import { z } from 'zod'
 import { requireAuth, requireModerator } from '../middleware/auth'
 import { cleanText } from '../lib/http'
 import { groupKey, nameKey } from '../lib/names'
+import { suggestionsOf } from './appRequests'
 import type { Env } from '../types'
 
 const moderation = new Hono<{ Bindings: Env }>()
@@ -45,6 +46,7 @@ moderation.get('/queue', async (c) => {
       (SELECT GROUP_CONCAT(u.content, ' | ') FROM help_request_uses u WHERE u.request_id = r.id AND u.status <> 'hidden') AS notes
     FROM help_requests r WHERE r.kind = 'app' AND r.status IN ('pending', 'open')
     ORDER BY r.status = 'pending' DESC, r.ask_count DESC, r.first_asked_at`).all<Row>()
+  const suggested = await suggestionsOf(db)
   const namesOf: Record<string, string[]> = {}
   for (const n of names.results) (namesOf[n.software_id] ||= []).push(n.name)
   const appsOf: Record<string, string[]> = {}
@@ -53,7 +55,7 @@ moderation.get('/queue', async (c) => {
     software: software.results.map(s => ({ ...s, names: namesOf[s.id] || [], apps: appsOf[s.id] || [] })),
     notes: notes.results,
     requests: requests.results,
-    apps: apps.results,
+    apps: apps.results.map(r => ({ ...r, suggested: suggested[r.id] || [] })),
     uses: uses.results,
   })
 })

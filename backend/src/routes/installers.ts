@@ -4,7 +4,8 @@
 //                                                "opened" = has alternatives (user chose "always share")
 //   GET  /api/installers/requests               requests waiting for help, and recent answers
 //   GET  /api/installers/requests/:id           one request
-//   POST /api/installers/requests/:id/suggest   a member answers with an app from the site
+//   POST /api/installers/requests/:id/suggest   a member answers with an app from the site (also for an
+//                                               App Center "Nhờ tìm app" request, kind app)
 //   GET  /api/installers/history                the anonymous history
 //
 // What a computer sends: the installer's file name (no folder), the product and company names
@@ -150,12 +151,17 @@ installers.get('/requests/:id', (c) => cachedJson(c, 60, async () => {
 // --- Suggest an app for a request ---
 // The first answer turns the request into a software page (named after the installer), so every
 // CaramOS computer finds it from then on; further answers and votes happen on that page.
+// An App Center request (kind app, "Nhờ tìm app") gets its page the same way, but stays open: what
+// its computers see (Đã có / Chưa có bản Linux) is a moderator's answer, made from these suggestions
+// on the Moderation page, so a member cannot put an Install button on every computer that asked.
 installers.post('/requests/:id/suggest', requireAuth, requireVerified, async (c) => {
   const body = await c.req.json<{ app_id?: string }>().catch(() => ({} as { app_id?: string }))
   const user = c.get('user')
   const db = c.env.DB
-  const request = await db.prepare(`SELECT * FROM help_requests WHERE id = ? AND kind = 'installer'`).bind(c.req.param('id')).first<Row>()
-  if (!request || (request.status !== 'open' && request.status !== 'resolved')) return c.json({ error: 'Request not found' }, 404)
+  const request = await db.prepare(`SELECT * FROM help_requests WHERE id = ? AND kind IN ('installer', 'app')`).bind(c.req.param('id')).first<Row>()
+  const isApp = request?.kind === 'app'
+  const answerable = isApp ? request?.status === 'open' : request?.status === 'open' || request?.status === 'resolved'
+  if (!request || !answerable) return c.json({ error: 'Request not found' }, 404)
   const [appId] = await existingApps(db, body.app_id ? [body.app_id] : [])
   if (!appId) return c.json({ error: 'App not found' }, 404)
 
@@ -163,6 +169,11 @@ installers.post('/requests/:id/suggest', requireAuth, requireVerified, async (c)
     ? await db.prepare('SELECT id, slug FROM software WHERE id = ?').bind(request.software_id).first<Row>()
     : null
   const statements = []
+  if (!software && isApp) {
+    // An app people ask for by name often has its page already ("Notion"): answer there.
+    software = await softwareForKeys(db, requestKeys(request))
+    if (software) statements.push(db.prepare(`UPDATE help_requests SET software_id = ? WHERE id = ?`).bind(software.id, request.id))
+  }
   if (!software) {
     const name = request.product_name || prettyFileName(request.file_name)
     let slug = slugify(name) || newId().slice(0, 8)
@@ -176,7 +187,9 @@ installers.post('/requests/:id/suggest', requireAuth, requireVerified, async (c)
       // The installer's own names, so the next computer that opens it is answered at once.
       ...requestKeys(request).map(key => db.prepare(`INSERT OR IGNORE INTO software_names (name_key, software_id, name, shown) VALUES (?, ?, ?, 0)`)
         .bind(key, software!.id, request.file_name)),
-      db.prepare(`UPDATE help_requests SET status = 'resolved', software_id = ? WHERE id = ?`).bind(software.id, request.id),
+      isApp
+        ? db.prepare(`UPDATE help_requests SET software_id = ? WHERE id = ?`).bind(software.id, request.id)
+        : db.prepare(`UPDATE help_requests SET status = 'resolved', software_id = ? WHERE id = ?`).bind(software.id, request.id),
       db.prepare(`UPDATE installer_events SET software_id = ? WHERE request_id = ?`).bind(software.id, request.id),
     )
   }
