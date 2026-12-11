@@ -43,6 +43,10 @@ CREATE TABLE IF NOT EXISTS apps (
   source_code_url TEXT,
   install_command TEXT,
   flatpak_id TEXT, -- Flathub app id (org.gimp.GIMP), NULL if not on Flathub; added by migrations/0001
+  app_center_id TEXT, -- the CaramOS App Center's id of an app not on Flathub (chitup-office); added by migrations/0005
+  install_source TEXT CHECK(install_source IN ('vendor-apt', 'vendor-deb', 'vendor-appimage', 'vendor-archive', 'cli',
+    'wine', 'ubuntu', 'caramos-package', 'community')), -- where the App Center installs it from; added by migrations/0006
+  packaged_by TEXT, -- who packages a community build; added by migrations/0006
   license TEXT,
   is_verified INTEGER NOT NULL DEFAULT 0,
   is_featured INTEGER NOT NULL DEFAULT 0,
