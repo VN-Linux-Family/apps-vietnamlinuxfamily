@@ -158,6 +158,17 @@ function AppRequestItem({ item, act }) {
         {' · '}{tr(locale, `${item.ask_count} máy hỏi · lần đầu ${roughTime(item.first_asked_at, locale).toLowerCase()}`, `${item.ask_count} asked · first ${roughTime(item.first_asked_at, locale).toLowerCase()}`)}
       </p>
       {item.notes && <p className="mod-text">{item.notes}</p>}
+      {!pending && item.suggested?.length > 0 && (
+        <div className="mod-link">
+          <span className="alt-muted">{tr(locale, 'Thành viên gợi ý:', 'Members suggested:')}</span>
+          {item.suggested.map(app => (
+            <button key={app.slug} type="button" className="btn btn-secondary btn-sm"
+              onClick={() => act('requests', item.id, { action: 'found', app_slug: app.slug, product_name: name })}>
+              {tr(locale, `Đã có: ${app.name}`, `Found: ${app.name}`)}{app.votes > 1 ? ` (${app.votes})` : ''}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="input-group">
         <label htmlFor={`name-${item.id}`}>{tr(locale, 'Tên app (sửa được)', 'App name (can be corrected)')}</label>
         <input id={`name-${item.id}`} className="input" value={name} onChange={e => setName(e.target.value)} maxLength={120} />

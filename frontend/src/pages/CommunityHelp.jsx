@@ -113,25 +113,12 @@ function AppRequests({ apps }) {
     <section className="help-apps">
       <h2 className="alts-h2">{tr(locale, 'App người dùng CaramOS đang nhờ tìm', 'Apps CaramOS users are asking for')}</h2>
       <p className="alt-muted">
-        {tr(locale, 'Gõ tìm trong App Center mà không thấy thì người dùng bấm “Nhờ tìm app”. Bạn biết app này có bản Linux ở đâu thì góp ý ở trang app hoặc nhắn người kiểm duyệt.',
-          'When the App Center finds nothing, its user can press “Ask for an app”. If you know where a Linux version is, tell a moderator.')}
+        {tr(locale, 'Gõ tìm trong App Center mà không thấy thì người dùng bấm “Nhờ tìm app”. Bạn biết bản Linux của app đó, hoặc app Linux làm được việc của nó, thì bấm “Gợi ý app Linux”. Người kiểm duyệt xem gợi ý rồi trả lời, và App Center của các máy đã hỏi hiện câu trả lời kèm nút Cài đặt.',
+          'When the App Center finds nothing, its user can press “Ask for an app”. If you know the app’s Linux version, or a Linux app that does its job, press “Suggest a Linux app”. A moderator reads the suggestions and answers, and the App Center of every computer that asked shows the answer with an Install button.')}
       </p>
       {apps.searching.length > 0 && (
         <ol className="help-list">
-          {apps.searching.map(r => (
-            <li key={r.id} className="help-row" id={r.id}>
-              <div className="help-row-top">
-                <div className="help-row-text">
-                  <span className="help-row-name">{r.name}</span>
-                  {r.notes.length > 0 && <p className="help-row-meta">{r.notes.join(' · ')}</p>}
-                </div>
-                <div className="help-row-count">
-                  <strong>{r.ask_count}</strong>
-                  <span>{tr(locale, 'máy hỏi', 'asked')}</span>
-                </div>
-              </div>
-            </li>
-          ))}
+          {apps.searching.map(r => <AppRequestRow key={r.id} request={r} />)}
         </ol>
       )}
       {apps.answered.length > 0 && (
@@ -148,6 +135,45 @@ function AppRequests({ apps }) {
         </ul>
       )}
     </section>
+  )
+}
+
+function AppRequestRow({ request }) {
+  const { locale } = useLocale()
+  const [open, setOpen] = useState(false)
+  return (
+    <li className="help-row" id={request.id}>
+      <div className="help-row-top">
+        <div className="help-row-text">
+          <span className="help-row-name">{request.name}</span>
+          {request.notes.length > 0 && <p className="help-row-meta">{request.notes.join(' · ')}</p>}
+        </div>
+        <div className="help-row-count">
+          <strong>{request.ask_count}</strong>
+          <span>{tr(locale, 'máy hỏi', 'asked')}</span>
+        </div>
+      </div>
+      {request.suggested.length > 0 && (
+        <p className="help-row-meta">
+          {tr(locale, 'Đã gợi ý: ', 'Suggested: ')}
+          {request.suggested.map((app, i) => (
+            <span key={app.slug}>{i > 0 && ', '}<Link to={`/app/${app.slug}`}>{app.name}</Link></span>
+          ))}
+          {request.software && (
+            <> · <Link to={`/alternatives/${request.software.slug}`}>{tr(locale, 'bình chọn', 'vote')}</Link></>
+          )}
+        </p>
+      )}
+      <div className="help-row-actions">
+        <span className="alt-muted">{tr(locale, 'Hỏi gần nhất: ', 'Last asked: ')}{roughTime(request.last_asked_at, locale)}</span>
+        {!open && (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen(true)}>
+            {tr(locale, 'Gợi ý app Linux', 'Suggest a Linux app')}
+          </button>
+        )}
+      </div>
+      {open && <SuggestBox request={{ id: request.id, product_name: request.name }} forApp onCancel={() => setOpen(false)} />}
+    </li>
   )
 }
 
@@ -188,7 +214,9 @@ function RequestRow({ request }) {
   )
 }
 
-function SuggestBox({ request, onCancel }) {
+// forApp: an App Center request ("Nhờ tìm app"): the app itself or one that does its job; one not on
+// the site yet is sent with Submit an app first.
+function SuggestBox({ request, onCancel, forApp = false }) {
   const { locale } = useLocale()
   const navigate = useNavigate()
   const { canContribute } = useContributor()
@@ -206,10 +234,20 @@ function SuggestBox({ request, onCancel }) {
   return (
     <div className="help-suggest">
       <p className="alt-muted">
-        {tr(locale, `App Linux nào làm được việc của ${request.product_name || request.file_name}? Chọn trong các app của trang.`,
-          `Which Linux app does what ${request.product_name || request.file_name} does? Pick one of the site's apps.`)}
+        {forApp
+          ? tr(locale, `Bản Linux của ${request.product_name}, hoặc app Linux làm được việc của nó, là app nào? Chọn trong các app của trang.`,
+            `Which app is ${request.product_name}’s Linux version, or a Linux app that does its job? Pick one of the site’s apps.`)
+          : tr(locale, `App Linux nào làm được việc của ${request.product_name || request.file_name}? Chọn trong các app của trang.`,
+            `Which Linux app does what ${request.product_name || request.file_name} does? Pick one of the site's apps.`)}
       </p>
       <AppPicker onPick={pick} autoFocus={!!onCancel} />
+      {forApp && (
+        <p className="alt-muted">
+          {tr(locale, 'App chưa có trên trang? ', 'Not on the site yet? ')}
+          <Link to="/submit">{tr(locale, 'Gửi app mới', 'Submit the app')}</Link>
+          {tr(locale, ', duyệt xong thì quay lại gợi ý.', ', then suggest it here once it is approved.')}
+        </p>
+      )}
       {onCancel && <button type="button" className="alt-link-btn" onClick={onCancel}>{tr(locale, 'Thôi', 'Cancel')}</button>}
       {error && <p className="alt-notice">{error}</p>}
     </div>
