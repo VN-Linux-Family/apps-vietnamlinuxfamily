@@ -61,6 +61,7 @@ const en = {
   caramosHintAbove: 'App Center did not open? Update CaramOS to the latest version, or use the command above.',
   caramosHintUpdate: 'App Center did not open? Update CaramOS to the latest version, then click again.',
   appCenterOnly: 'This app is not on Flathub. The CaramOS App Center downloads the official build from the developer and installs it for you. On other Linux systems, download it from the developer\'s website.',
+  appCenterOnlyCommunity: 'This app is not on Flathub. The CaramOS App Center downloads the community build above and installs it for you. On other Linux systems, download it from the packaging project\'s page.',
   downloadFlatpakref: 'Download the .flatpakref file',
   flatpakrefHint: 'opens in your software manager',
   viewScript: 'Read cai.sh',

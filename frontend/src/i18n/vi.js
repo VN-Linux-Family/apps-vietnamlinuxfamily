@@ -61,6 +61,7 @@ const vi = {
   caramosHintAbove: 'Không thấy App Center mở? Hãy cập nhật CaramOS lên bản mới nhất, hoặc dùng lệnh ở trên.',
   caramosHintUpdate: 'Không thấy App Center mở? Hãy cập nhật CaramOS lên bản mới nhất rồi bấm lại.',
   appCenterOnly: 'Ứng dụng này chưa có trên Flathub. App Center của CaramOS tải bản chính thức từ nhà phát triển và cài giúp bạn. Dùng Linux khác thì tải ở trang của nhà phát triển.',
+  appCenterOnlyCommunity: 'Ứng dụng này chưa có trên Flathub. App Center của CaramOS tải bản cộng đồng nói ở trên và cài giúp bạn. Dùng Linux khác thì tải ở trang của dự án đóng gói.',
   downloadFlatpakref: 'Tải tệp .flatpakref',
   flatpakrefHint: 'mở bằng trình quản lý phần mềm',
   viewScript: 'Xem nội dung cai.sh',

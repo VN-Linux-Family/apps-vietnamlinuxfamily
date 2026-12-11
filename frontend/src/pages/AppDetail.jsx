@@ -9,7 +9,7 @@ import InstallBox from '../components/app/InstallBox'
 import { marked } from 'marked'
 import StarRating from '../components/app/StarRating'
 import { IconArrowLeft, IconShield, IconExternalLink, IconDownload, IconCode, IconCopy, IconCheck, IconTerminal, IconReply, IconThumbsUp, IconFlag } from '../components/icons'
-import { appCenterIdFor, isValidFlatpakId, isFlathubUrl, usesSnap } from '../lib/install'
+import { appCenterIdFor, installSourceOf, isValidFlatpakId, isFlathubUrl, usesSnap } from '../lib/install'
 import './AppDetail.css'
 
 export default function AppDetail() {
@@ -164,7 +164,8 @@ export default function AppDetail() {
         </div>
 
         {(flatpakId || appCenterId) && (
-          <InstallBox key={flatpakId || appCenterId} flatpakId={flatpakId} appCenterId={appCenterId} />
+          <InstallBox key={flatpakId || appCenterId} flatpakId={flatpakId} appCenterId={appCenterId}
+            source={installSourceOf(app)} packagedBy={app.packaged_by || ''} />
         )}
 
         <div className="app-detail-actions">

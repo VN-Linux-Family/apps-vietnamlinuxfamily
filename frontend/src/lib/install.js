@@ -31,13 +31,16 @@ const SITE = 'https://apps.vietnamlinuxfamily.net'
 export const caramosInstallUrl = (id) => `caramos-app://install/${id}`
 
 // Apps that are not on Flathub but that the CaramOS App Center installs its own
-// way. The link carries the App Center's id, which is the site slug here.
+// way. The link carries the App Center's id: app_center_id (migrations/0005), or
+// the site slug for the apps listed here before that column.
 // App Center 1.1.0 and later know chitup-office.
 const APP_CENTER_IDS = new Set(['chitup-office'])
 
 // The App Center id for an app without a Flathub id, or null.
 export function appCenterIdFor(app) {
-  return app && !app.flatpak_id && APP_CENTER_IDS.has(app.slug) ? app.slug : null
+  if (!app || app.flatpak_id) return null
+  if (app.app_center_id) return app.app_center_id
+  return APP_CENTER_IDS.has(app.slug) ? app.slug : null
 }
 
 // For every other distribution: public/cai.sh sets up Flatpak and Flathub
@@ -82,4 +85,25 @@ export function isFromCaramos() {
   } catch {
     return false
   }
+}
+
+// The "Nguồn cài" label of an app (owner, 2026-12-11), the same words as the App
+// Center's: where CaramOS installs it from. Flathub apps say Flathub.
+export const INSTALL_SOURCES = {
+  'flathub': ['Flathub', 'Flathub'],
+  'vendor-apt': ['Kho apt của hãng', 'The developer’s apt repository'],
+  'vendor-deb': ['.deb của hãng', 'The developer’s .deb'],
+  'vendor-appimage': ['AppImage của hãng', 'The developer’s AppImage'],
+  'vendor-archive': ['Tệp nén của hãng', 'The developer’s archive'],
+  'cli': ['Công cụ dòng lệnh (CLI)', 'Command-line tool (CLI)'],
+  'wine': ['Bản Windows chạy qua Wine', 'The Windows version through Wine'],
+  'ubuntu': ['Kho phần mềm Ubuntu', 'Ubuntu software archive'],
+  'caramos-package': ['Kho phần mềm CaramOS', 'CaramOS software archive'],
+  'community': ['Bản cộng đồng, không phải của hãng', 'Community build, not the developer’s'],
+}
+
+export function installSourceOf(app) {
+  if (!app) return null
+  if (app.flatpak_id) return 'flathub'
+  return INSTALL_SOURCES[app.install_source] ? app.install_source : null
 }
