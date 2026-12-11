@@ -3,6 +3,8 @@
 //   POST /api/moderation/software/:id           { action: approve | hide, name?, vendor? }
 //   POST /api/moderation/notes/:id              { action: approve | hide }
 //   POST /api/moderation/requests/:id           { action: approve | hide | link, product_name?, vendor?, software_slug? }
+//                                               an app request (kind app): { action: approve | hide | found | no_linux,
+//                                               product_name?, app_slug? }
 //   POST /api/moderation/uses/:id               { action: approve | hide }
 //   POST /api/moderation/alternatives/:id       { action: hide | show | same | not_same }
 import { Hono } from 'hono'
@@ -32,12 +34,17 @@ moderation.get('/queue', async (c) => {
       JOIN apps p ON p.id = a.app_id JOIN software s ON s.id = a.software_id
       WHERE n.status = 'pending' ORDER BY n.created_at`).all<Row>(),
     db.prepare(`SELECT id, product_name, vendor, file_name, ask_count, first_asked_at, last_asked_at
-      FROM help_requests WHERE status = 'pending' ORDER BY ask_count DESC, first_asked_at`).all<Row>(),
+      FROM help_requests WHERE kind = 'installer' AND status = 'pending' ORDER BY ask_count DESC, first_asked_at`).all<Row>(),
     db.prepare(`SELECT u.id, u.request_id, u.content, u.created_at, r.status AS request_status,
         COALESCE(r.product_name, r.file_name) AS request_name
       FROM help_request_uses u JOIN help_requests r ON r.id = u.request_id
       WHERE u.status = 'pending' AND r.status <> 'hidden' ORDER BY u.created_at`).all<Row>(),
   ])
+  // App requests wait twice: a new name is approved (or hidden), then answered once the app is found.
+  const apps = await db.prepare(`SELECT r.id, r.product_name AS name, r.status, r.ask_count, r.first_asked_at, r.last_asked_at,
+      (SELECT GROUP_CONCAT(u.content, ' | ') FROM help_request_uses u WHERE u.request_id = r.id AND u.status <> 'hidden') AS notes
+    FROM help_requests r WHERE r.kind = 'app' AND r.status IN ('pending', 'open')
+    ORDER BY r.status = 'pending' DESC, r.ask_count DESC, r.first_asked_at`).all<Row>()
   const namesOf: Record<string, string[]> = {}
   for (const n of names.results) (namesOf[n.software_id] ||= []).push(n.name)
   const appsOf: Record<string, string[]> = {}
@@ -46,6 +53,7 @@ moderation.get('/queue', async (c) => {
     software: software.results.map(s => ({ ...s, names: namesOf[s.id] || [], apps: appsOf[s.id] || [] })),
     notes: notes.results,
     requests: requests.results,
+    apps: apps.results,
     uses: uses.results,
   })
 })
@@ -96,15 +104,18 @@ moderation.post('/uses/:id', async (c) => {
 // installer's names become names of that software and the request is answered.
 moderation.post('/requests/:id', async (c) => {
   const body = z.object({
-    action: z.enum(['approve', 'hide', 'link']),
+    action: z.enum(['approve', 'hide', 'link', 'found', 'no_linux']),
     product_name: z.string().trim().max(120).optional(),
     vendor: z.string().trim().max(120).optional(),
     software_slug: z.string().max(80).optional(),
+    app_slug: z.string().max(120).optional(),
   }).safeParse(await c.req.json().catch(() => null))
   if (!body.success) return c.json({ error: 'Invalid input' }, 400)
   const db = c.env.DB
   const request = await db.prepare('SELECT * FROM help_requests WHERE id = ?').bind(c.req.param('id')).first<Row>()
   if (!request) return c.json({ error: 'Not found' }, 404)
+  if (request.kind === 'app') return answerAppRequest(c, db, request, body.data)
+  if (body.data.action === 'found' || body.data.action === 'no_linux') return c.json({ error: 'Not an app request' }, 400)
   const product = body.data.product_name !== undefined ? cleanText(body.data.product_name, 120) || null : request.product_name
   const vendor = body.data.vendor !== undefined ? cleanText(body.data.vendor, 120) || null : request.vendor
 
@@ -125,6 +136,30 @@ moderation.post('/requests/:id', async (c) => {
     .bind(body.data.action === 'approve' ? (request.software_id ? 'resolved' : 'open') : 'hidden', product, vendor, request.id).run()
   return c.json({ ok: true })
 })
+
+// An app request: approve shows the name as "being looked for"; found answers it with an app of
+// this site (its page address or slug); no_linux says the app has no Linux version.
+async function answerAppRequest(c: any, db: D1Database, request: Row,
+  data: { action: string, product_name?: string, app_slug?: string }): Promise<Response> {
+  const name = data.product_name !== undefined ? cleanText(data.product_name, 120) || request.product_name : request.product_name
+  if (data.action === 'link') return c.json({ error: 'Not a Windows installer' }, 400)
+  if (data.action === 'found') {
+    const slug = (data.app_slug || '').trim().replace(/^.*\/app\//, '').replace(/[/?#].*$/, '')
+    const app = await db.prepare('SELECT id FROM apps WHERE slug = ?').bind(slug).first<Row>()
+    if (!app) return c.json({ error: 'App not found' }, 404)
+    await db.prepare(`UPDATE help_requests SET status = 'resolved', outcome = 'found', app_id = ?, product_name = ? WHERE id = ?`)
+      .bind(app.id, name, request.id).run()
+    return c.json({ ok: true })
+  }
+  if (data.action === 'no_linux') {
+    await db.prepare(`UPDATE help_requests SET status = 'resolved', outcome = 'no_linux', app_id = NULL, product_name = ? WHERE id = ?`)
+      .bind(name, request.id).run()
+    return c.json({ ok: true })
+  }
+  await db.prepare('UPDATE help_requests SET status = ?, product_name = ?, file_name = ? WHERE id = ?')
+    .bind(data.action === 'approve' ? 'open' : 'hidden', name, name, request.id).run()
+  return c.json({ ok: true })
+}
 
 moderation.post('/alternatives/:id', async (c) => {
   const body = z.object({ action: z.enum(['hide', 'show', 'same', 'not_same']) }).safeParse(await c.req.json().catch(() => null))

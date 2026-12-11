@@ -68,7 +68,7 @@ installers.post('/report', async (c) => {
     return c.json({ matched: { slug: software.slug, name: software.name, url: `${SITE}/alternatives/${software.slug}` }, counted })
   }
 
-  let request = await db.prepare('SELECT id, status, software_id FROM help_requests WHERE group_key = ?').bind(group).first<Row>()
+  let request = await db.prepare(`SELECT id, status, software_id FROM help_requests WHERE group_key = ? AND kind = 'installer'`).bind(group).first<Row>()
   const statements = []
   if (!request) {
     request = { id: newId(), status: 'pending', software_id: null }
@@ -98,16 +98,16 @@ installers.get('/requests', (c) => cachedJson(c, 60, async () => {
   const db = c.env.DB
   const [open, resolved, uses, counts] = await Promise.all([
     db.prepare(`SELECT id, product_name, vendor, file_name, ask_count, first_asked_at, last_asked_at
-      FROM help_requests WHERE status = 'open' ORDER BY ask_count DESC, last_asked_at DESC LIMIT 100`).all<Row>(),
+      FROM help_requests WHERE kind = 'installer' AND status = 'open' ORDER BY ask_count DESC, last_asked_at DESC LIMIT 100`).all<Row>(),
     db.prepare(`SELECT r.id, r.product_name, r.file_name, r.ask_count, r.last_asked_at, s.slug, s.name
       FROM help_requests r JOIN software s ON s.id = r.software_id
-      WHERE r.status = 'resolved' AND s.status = 'approved' ORDER BY r.last_asked_at DESC LIMIT 20`).all<Row>(),
+      WHERE r.kind = 'installer' AND r.status = 'resolved' AND s.status = 'approved' ORDER BY r.last_asked_at DESC LIMIT 20`).all<Row>(),
     db.prepare(`SELECT u.request_id, u.content FROM help_request_uses u JOIN help_requests r ON r.id = u.request_id
-      WHERE u.status = 'approved' AND r.status = 'open' ORDER BY u.created_at DESC`).all<Row>(),
+      WHERE u.status = 'approved' AND r.kind = 'installer' AND r.status = 'open' ORDER BY u.created_at DESC`).all<Row>(),
     db.prepare(`SELECT
-        (SELECT COUNT(*) FROM help_requests WHERE status = 'pending') AS pending,
-        (SELECT COUNT(*) FROM help_requests WHERE status = 'open') AS open,
-        (SELECT COUNT(*) FROM help_requests WHERE status = 'resolved') AS resolved`).first<Row>(),
+        (SELECT COUNT(*) FROM help_requests WHERE kind = 'installer' AND status = 'pending') AS pending,
+        (SELECT COUNT(*) FROM help_requests WHERE kind = 'installer' AND status = 'open') AS open,
+        (SELECT COUNT(*) FROM help_requests WHERE kind = 'installer' AND status = 'resolved') AS resolved`).first<Row>(),
   ])
   const usesOf: Record<string, string[]> = {}
   for (const u of uses.results) {
@@ -127,7 +127,7 @@ installers.get('/requests', (c) => cachedJson(c, 60, async () => {
 installers.get('/requests/:id', (c) => cachedJson(c, 60, async () => {
   const db = c.env.DB
   const r = await db.prepare(`SELECT r.*, s.slug AS software_slug, s.name AS software_name
-    FROM help_requests r LEFT JOIN software s ON s.id = r.software_id WHERE r.id = ?`).bind(c.req.param('id')).first<Row>()
+    FROM help_requests r LEFT JOIN software s ON s.id = r.software_id WHERE r.id = ? AND r.kind = 'installer'`).bind(c.req.param('id')).first<Row>()
   if (!r || r.status === 'hidden') return null
   // A name nobody has checked yet stays private: only the count and the status.
   if (r.status === 'pending') return { id: r.id, status: 'pending', ask_count: r.ask_count, first_asked_at: r.first_asked_at }
@@ -154,7 +154,7 @@ installers.post('/requests/:id/suggest', requireAuth, requireVerified, async (c)
   const body = await c.req.json<{ app_id?: string }>().catch(() => ({} as { app_id?: string }))
   const user = c.get('user')
   const db = c.env.DB
-  const request = await db.prepare('SELECT * FROM help_requests WHERE id = ?').bind(c.req.param('id')).first<Row>()
+  const request = await db.prepare(`SELECT * FROM help_requests WHERE id = ? AND kind = 'installer'`).bind(c.req.param('id')).first<Row>()
   if (!request || (request.status !== 'open' && request.status !== 'resolved')) return c.json({ error: 'Request not found' }, 404)
   const [appId] = await existingApps(db, body.app_id ? [body.app_id] : [])
   if (!appId) return c.json({ error: 'App not found' }, 404)
@@ -231,7 +231,7 @@ async function softwareForKeys(db: D1Database, keys: string[]): Promise<Row | nu
 
 // Counts a report for this sender: 'too_many' past the hourly limit, 'new' the first time today
 // for this software, 'seen' when it was already counted today (the history and count stay as they are).
-async function countReport(db: D1Database, who: string, group: string): Promise<'too_many' | 'new' | 'seen'> {
+export async function countReport(db: D1Database, who: string, group: string): Promise<'too_many' | 'new' | 'seen'> {
   const hour = `hour:${new Date().toISOString().slice(0, 13)}`
   const counter = await db.prepare(`INSERT INTO report_limits (who, what) VALUES (?, ?)
     ON CONFLICT (who, what) DO UPDATE SET count = count + 1 RETURNING count`).bind(who, hour).first<{ count: number }>()

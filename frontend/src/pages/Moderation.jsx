@@ -7,13 +7,13 @@ import { roughTime, tr } from '../lib/alt'
 import { Loading } from '../components/alt/parts'
 import './Alternatives.css'
 
-const TABS = ['requests', 'software', 'notes', 'uses']
+const TABS = ['apps', 'requests', 'software', 'notes', 'uses']
 
 export default function Moderation() {
   const { locale } = useLocale()
   const { user } = useAuth()
   const [queue, setQueue] = useState(null)
-  const [tab, setTab] = useState('requests')
+  const [tab, setTab] = useState('apps')
   const [error, setError] = useState('')
   const allowed = user?.role === 'admin' || user?.role === 'moderator'
 
@@ -42,7 +42,8 @@ export default function Moderation() {
   }
 
   const labels = {
-    requests: tr(locale, 'Máy nhờ giúp', 'Help requests'),
+    apps: tr(locale, 'Nhờ tìm app', 'App requests'),
+    requests: tr(locale, 'Bộ cài Windows', 'Windows installers'),
     software: tr(locale, 'Phần mềm đề xuất', 'Proposed programs'),
     notes: tr(locale, 'Ghi chú', 'Notes'),
     uses: tr(locale, '“Dùng để làm gì”', '“Used for”'),
@@ -68,6 +69,7 @@ export default function Moderation() {
       {queue && queue[tab].length === 0 && <p className="alt-muted sw-empty">{tr(locale, 'Không còn gì chờ duyệt.', 'Nothing waiting.')}</p>}
       {queue && (
         <ol className="mod-list">
+          {tab === 'apps' && queue.apps.map(r => <AppRequestItem key={r.id} item={r} act={act} />)}
           {tab === 'requests' && queue.requests.map(r => <RequestItem key={r.id} item={r} act={act} />)}
           {tab === 'software' && queue.software.map(s => <SoftwareItem key={s.id} item={s} act={act} />)}
           {tab === 'notes' && queue.notes.map(n => (
@@ -135,6 +137,54 @@ function RequestItem({ item, act }) {
           onClick={() => act('requests', item.id, { action: 'link', software_slug: link.trim().replace(/^.*\/alternatives\//, ''), product_name: product, vendor })}>
           {tr(locale, 'Gộp vào', 'Link to it')}
         </button>
+      </div>
+    </li>
+  )
+}
+
+// An app a CaramOS computer looked for in the App Center. A new name is approved first (it then shows
+// on the help page as being looked for); then it is answered: the app's page on this site, or "no
+// Linux version". The App Center of the computers that asked shows the answer, with an Install button.
+function AppRequestItem({ item, act }) {
+  const { locale } = useLocale()
+  const [name, setName] = useState(item.name || '')
+  const [app, setApp] = useState('')
+  const pending = item.status === 'pending'
+  return (
+    <li className="mod-item">
+      <p className="mod-file">{item.name}</p>
+      <p className="alt-muted">
+        {pending ? tr(locale, 'Tên mới, chưa hiện công khai', 'New name, not public yet') : tr(locale, 'Đang tìm', 'Being looked for')}
+        {' · '}{tr(locale, `${item.ask_count} máy hỏi · lần đầu ${roughTime(item.first_asked_at, locale).toLowerCase()}`, `${item.ask_count} asked · first ${roughTime(item.first_asked_at, locale).toLowerCase()}`)}
+      </p>
+      {item.notes && <p className="mod-text">{item.notes}</p>}
+      <div className="input-group">
+        <label htmlFor={`name-${item.id}`}>{tr(locale, 'Tên app (sửa được)', 'App name (can be corrected)')}</label>
+        <input id={`name-${item.id}`} className="input" value={name} onChange={e => setName(e.target.value)} maxLength={120} />
+      </div>
+      {pending && (
+        <Decide
+          approveLabel={tr(locale, 'Duyệt: đang tìm', 'Approve: being looked for')}
+          onApprove={() => act('requests', item.id, { action: 'approve', product_name: name })}
+          onHide={() => act('requests', item.id, { action: 'hide' })}
+        />
+      )}
+      <div className="mod-link">
+        <label className="alt-muted" htmlFor={`app-${item.id}`}>{tr(locale, 'Đã có: địa chỉ trang app trên trang này', 'Found: the app’s page on this site')}</label>
+        <input id={`app-${item.id}`} className="input" value={app} onChange={e => setApp(e.target.value)} placeholder="https://apps.vietnamlinuxfamily.net/app/…" />
+        <button type="button" className="btn btn-primary btn-sm" disabled={!app.trim()}
+          onClick={() => act('requests', item.id, { action: 'found', app_slug: app.trim(), product_name: name })}>
+          {tr(locale, 'Đã có', 'Found')}
+        </button>
+        <button type="button" className="btn btn-secondary btn-sm"
+          onClick={() => act('requests', item.id, { action: 'no_linux', product_name: name })}>
+          {tr(locale, 'Chưa có bản Linux', 'No Linux version')}
+        </button>
+        {!pending && (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => act('requests', item.id, { action: 'hide' })}>
+            {tr(locale, 'Ẩn', 'Hide')}
+          </button>
+        )}
       </div>
     </li>
   )

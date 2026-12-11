@@ -131,6 +131,9 @@ export const api = {
 
   getInstallerHistory: () => request('/installers/history'),
 
+  // "Nhờ tìm app": apps CaramOS computers looked for in the App Center and did not find.
+  getAppRequests: () => request('/app-requests'),
+
   suggestForRequest: (id, appId) =>
     request(`/installers/requests/${encodeURIComponent(id)}/suggest`, { method: 'POST', body: JSON.stringify({ app_id: appId }) }),
 

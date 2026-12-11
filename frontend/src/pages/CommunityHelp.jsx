@@ -11,10 +11,12 @@ export default function CommunityHelp() {
   const { locale } = useLocale()
   const [requests, setRequests] = useState(null)
   const [history, setHistory] = useState(null)
+  const [apps, setApps] = useState(null)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     api.getHelpRequests().then(setRequests).catch(() => setFailed(true))
+    api.getAppRequests().then(setApps).catch(() => setApps({ searching: [], answered: [] }))
     api.getInstallerHistory().then(setHistory).catch(() => setHistory({ events: [] }))
   }, [])
 
@@ -24,8 +26,8 @@ export default function CommunityHelp() {
         <h1>{tr(locale, 'Cộng đồng giúp tìm', 'Community help')}</h1>
         <p className="alts-lead">
           {tr(locale,
-            'Khi một máy CaramOS mở bộ cài Windows chưa có app thay thế, người dùng có thể bấm “Nhờ cộng đồng tìm giúp”. Bạn biết app Linux nào làm được việc đó thì gợi ý ở đây. Gợi ý đầu tiên tạo trang thay thế cho phần mềm, và từ đó mọi máy CaramOS mở bộ cài này đều thấy.',
-            'When a CaramOS computer opens a Windows installer with no known alternative, its user can press “Ask the community”. If you know a Linux app that does the job, suggest it here. The first suggestion creates a page for that software, and from then on every CaramOS computer that opens the installer sees it.')}
+            'Người dùng CaramOS nhờ tìm theo hai cách: mở một bộ cài Windows chưa có app thay thế, hoặc tìm trong App Center mà không thấy app cần dùng. Bạn biết app Linux nào làm được việc đó thì gợi ý ở đây. Với bộ cài Windows, gợi ý đầu tiên tạo trang thay thế, và từ đó mọi máy CaramOS mở bộ cài này đều thấy.',
+            'CaramOS users ask in two ways: by opening a Windows installer with no known alternative, or by searching the App Center for an app it does not have. If you know a Linux app that does the job, suggest it here. For a Windows installer, the first suggestion creates a page for that software, and from then on every CaramOS computer that opens the installer sees it.')}
         </p>
         {requests && (
           <p className="help-counts">
@@ -41,7 +43,7 @@ export default function CommunityHelp() {
       <div className="help-layout">
         <div className="help-main">
           <section>
-            <h2 className="alts-h2">{tr(locale, 'Đang cần giúp', 'Waiting for help')}</h2>
+            <h2 className="alts-h2">{tr(locale, 'Bộ cài Windows đang cần giúp', 'Windows installers waiting for help')}</h2>
             {!requests && !failed && <Loading />}
             {requests && requests.open.length === 0 && (
               <p className="alt-muted sw-empty">{tr(locale, 'Chưa có phần mềm nào đang chờ. Cảm ơn mọi người!', 'Nothing is waiting right now. Thank you all!')}</p>
@@ -52,6 +54,8 @@ export default function CommunityHelp() {
               </ol>
             )}
           </section>
+
+          <AppRequests apps={apps} />
 
           {requests?.resolved.length > 0 && (
             <section className="help-resolved">
@@ -93,9 +97,57 @@ export default function CommunityHelp() {
           <li>{tr(locale, 'Tên file bộ cài (không có thư mục), tên sản phẩm và tên hãng ghi trong file, và câu “dùng để làm gì” nếu người dùng viết.', 'The installer’s file name (no folder), the product and company names written in the file, and “what it is for” if the user wrote it.')}</li>
           <li>{tr(locale, 'Không gửi tên máy, tài khoản hay file nào khác. Trang không lưu địa chỉ IP.', 'No computer name, account or other file. The site does not store IP addresses.')}</li>
           <li>{tr(locale, 'Tên mới chỉ hiện ở đây sau khi người kiểm duyệt xem, vì tên file đôi khi có tên công ty hay tên người.', 'New names show here only after a moderator has read them, since file names sometimes contain a company or person’s name.')}</li>
+          <li>{tr(locale, 'Với “Nhờ tìm app” trong App Center: chỉ gửi tên app người dùng gõ và ghi chú nếu có.', 'For “Ask for an app” in the App Center: only the app name the user typed, and a note if they wrote one.')}</li>
         </ul>
       </section>
     </div>
+  )
+}
+
+// "Nhờ tìm app": apps CaramOS users looked for in the App Center and did not find. Moderators
+// answer them (Moderation page); the App Center of the computers that asked shows the answer.
+function AppRequests({ apps }) {
+  const { locale } = useLocale()
+  if (!apps || (apps.searching.length === 0 && apps.answered.length === 0)) return null
+  return (
+    <section className="help-apps">
+      <h2 className="alts-h2">{tr(locale, 'App người dùng CaramOS đang nhờ tìm', 'Apps CaramOS users are asking for')}</h2>
+      <p className="alt-muted">
+        {tr(locale, 'Gõ tìm trong App Center mà không thấy thì người dùng bấm “Nhờ tìm app”. Bạn biết app này có bản Linux ở đâu thì góp ý ở trang app hoặc nhắn người kiểm duyệt.',
+          'When the App Center finds nothing, its user can press “Ask for an app”. If you know where a Linux version is, tell a moderator.')}
+      </p>
+      {apps.searching.length > 0 && (
+        <ol className="help-list">
+          {apps.searching.map(r => (
+            <li key={r.id} className="help-row" id={r.id}>
+              <div className="help-row-top">
+                <div className="help-row-text">
+                  <span className="help-row-name">{r.name}</span>
+                  {r.notes.length > 0 && <p className="help-row-meta">{r.notes.join(' · ')}</p>}
+                </div>
+                <div className="help-row-count">
+                  <strong>{r.ask_count}</strong>
+                  <span>{tr(locale, 'máy hỏi', 'asked')}</span>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+      {apps.answered.length > 0 && (
+        <ul className="help-resolved">
+          {apps.answered.map(r => (
+            <li key={r.id}>
+              <span>{r.name}</span>
+              <IconChevronRight className="help-arrow" />
+              {r.app
+                ? <Link to={`/app/${r.app.slug}`}>{r.app.name}</Link>
+                : <span className="alt-muted">{tr(locale, 'Chưa có bản Linux', 'No Linux version yet')}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 
