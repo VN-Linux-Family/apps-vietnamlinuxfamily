@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocale } from '../../i18n/useLocale.jsx'
 import { IconCheck, IconCopy, IconDownload } from '../icons'
 import {
-  caramosInstallUrl, terminalInstallCommand, installScriptUrl, flatpakrefUrl, isFromCaramos,
+  caramosInstallUrl, terminalInstallCommand, installScriptUrl, flatpakrefUrl, isFromCaramos, INSTALL_SOURCES,
 } from '../../lib/install'
 import './InstallBox.css'
 
@@ -15,8 +15,11 @@ const HINT_DELAY_MS = 4000
 // terminal command first. Apps the App Center installs its own way (appCenterId,
 // not on Flathub) get only the CaramOS button. Render it with key={flatpakId ||
 // appCenterId} so it starts fresh for each app.
-export default function InstallBox({ flatpakId, appCenterId }) {
-  const { t } = useLocale()
+// source: where CaramOS installs it from (lib/install.js installSourceOf), shown as
+// "Nguồn cài: …"; a community build also says who packages it (packagedBy) and
+// that the developer does not support it.
+export default function InstallBox({ flatpakId, appCenterId, source = null, packagedBy = '' }) {
+  const { t, locale } = useLocale()
   const [caramosFirst] = useState(isFromCaramos)
   const [copied, setCopied] = useState(false)
   const [showHint, setShowHint] = useState(false)
@@ -64,6 +67,22 @@ export default function InstallBox({ flatpakId, appCenterId }) {
     </a>
   )
 
+  const label = source && INSTALL_SOURCES[source]
+  const sourceLine = label && (
+    <div className="install-box-source">
+      <p className="install-box-steps">
+        {locale === 'vi' ? 'Nguồn cài: ' : 'Source: '}<strong>{label[locale === 'vi' ? 0 : 1]}</strong>
+      </p>
+      {source === 'community' && (
+        <p className="install-box-warning" role="note">
+          {locale === 'vi'
+            ? `Hãng không làm bản cho Linux. Bản này do ${packagedBy || 'cộng đồng'} đóng gói, không phải của hãng, và hãng không hỗ trợ nó: gặp lỗi thì báo cho người đóng gói. App Center hỏi lại trước khi cài.`
+            : `The developer makes no Linux version. This one is packaged by ${packagedBy || 'the community'}, not by the developer, who does not support it: report problems to the packager. The App Center asks again before it installs it.`}
+        </p>
+      )}
+    </div>
+  )
+
   const hint = showHint && (
     <p className="install-box-hint" role="status">
       {t(!flatpakId ? 'caramosHintUpdate' : caramosFirst ? 'caramosHintBelow' : 'caramosHintAbove')}
@@ -74,11 +93,12 @@ export default function InstallBox({ flatpakId, appCenterId }) {
     return (
       <section className="install-box" aria-labelledby="install-box-title">
         <h2 id="install-box-title" className="install-box-title">{t('install')}</h2>
+        {sourceLine}
         <div className="install-box-caramos">
           {caramosButton}
           {hint}
         </div>
-        <p className="install-box-note">{t('appCenterOnly')}</p>
+        <p className="install-box-note">{t(source === 'community' ? 'appCenterOnlyCommunity' : 'appCenterOnly')}</p>
       </section>
     )
   }
@@ -102,6 +122,7 @@ export default function InstallBox({ flatpakId, appCenterId }) {
   return (
     <section className="install-box" aria-labelledby="install-box-title">
       <h2 id="install-box-title" className="install-box-title">{t('install')}</h2>
+      {sourceLine}
       {caramosFirst ? (
         <>
           <div className="install-box-caramos">
