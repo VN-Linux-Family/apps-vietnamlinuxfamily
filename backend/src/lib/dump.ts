@@ -9,7 +9,8 @@
 // The file holds what lists and searches need: every category with its number of apps, and every app without its long
 // description, screenshots, reviews, licence, source code link or install command (an app's page still comes from
 // GET /api/apps/:slug). Members that are NULL, zero or false are left out, and so is the download link of an app on
-// Flathub (the App Center installs those from Flathub).
+// Flathub (the App Center installs those from Flathub). app_center_id names the App Center's own app for a site app
+// that is not on Flathub (migrations/0005), so the App Center lists the two as one.
 import type { Env } from '../types'
 
 export const INDEX_KEY = 'data/v1/index.json'
@@ -20,7 +21,7 @@ const CATEGORY_JSON = `json_patch('{}', json_object(
 
 const APP_JSON = `json_patch('{}', json_object(
     'slug', a.slug, 'name', a.name, 'short_desc', a.short_desc, 'short_desc_en', a.short_desc_en,
-    'developer_name', a.developer_name, 'flatpak_id', a.flatpak_id,
+    'developer_name', a.developer_name, 'flatpak_id', a.flatpak_id, 'app_center_id', a.app_center_id,
     'icon_url', (SELECT m.image_url FROM app_media m WHERE m.app_id = a.id AND m.type = 'icon'),
     'website_url', a.website_url, 'download_url', CASE WHEN a.flatpak_id IS NULL THEN a.download_url END,
     'avg_rating', CASE WHEN a.review_count > 0 THEN a.avg_rating END, 'review_count', NULLIF(a.review_count, 0),

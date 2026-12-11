@@ -21,7 +21,7 @@ function database(): DatabaseSync {
               '2026-02-01 00:00:00');
     UPDATE apps SET download_url = 'https://www.libreoffice.org/download', source_code_url = 'https://git.libreoffice.org',
                     license = 'MPL-2.0' WHERE id = 'a1';
-    UPDATE apps SET download_url = 'https://chitup.com/tai-ve' WHERE id = 'a2';
+    UPDATE apps SET download_url = 'https://chitup.com/tai-ve', app_center_id = 'chitup-office' WHERE id = 'a2';
     INSERT INTO app_media (id, app_id, type, image_url, sort_order) VALUES
       ('m1', 'a1', 'icon', 'https://dl.flathub.org/media/lo.png', 0),
       ('m2', 'a1', 'screenshot', 'https://dl.flathub.org/media/lo-1.png', 1);
@@ -73,8 +73,8 @@ test('the index lists every category with its number of apps, and every app newe
   // Nothing NULL, zero or false, and nothing a list does not need: no long descriptions, screenshots, licence, source
   // code link or install command; the download link only for an app that is not on Flathub.
   assert.deepEqual(index.apps[0], {
-    slug: 'chitup-office', name: 'CHITUP Office', short_desc: 'Của người Việt', download_url: 'https://chitup.com/tai-ve',
-    category_slug: 'office',
+    slug: 'chitup-office', name: 'CHITUP Office', short_desc: 'Của người Việt', app_center_id: 'chitup-office',
+    download_url: 'https://chitup.com/tai-ve', category_slug: 'office',
   })
 })
 
