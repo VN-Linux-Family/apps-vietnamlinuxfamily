@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLocale } from '../i18n/useLocale.jsx'
 import { api } from '../lib/api'
 import { roughTime, tr } from '../lib/alt'
@@ -108,6 +108,9 @@ export default function CommunityHelp() {
 // answer them (Moderation page); the App Center of the computers that asked shows the answer.
 function AppRequests({ apps }) {
   const { locale } = useLocale()
+  // The App Center's "Help others find" links here with ?suggest=<request id>: that request opens with its suggest box.
+  const [params] = useSearchParams()
+  const opened = params.get('suggest')
   if (!apps || (apps.searching.length === 0 && apps.answered.length === 0)) return null
   return (
     <section className="help-apps">
@@ -118,7 +121,7 @@ function AppRequests({ apps }) {
       </p>
       {apps.searching.length > 0 && (
         <ol className="help-list">
-          {apps.searching.map(r => <AppRequestRow key={r.id} request={r} />)}
+          {apps.searching.map(r => <AppRequestRow key={r.id} request={r} opened={r.id === opened} />)}
         </ol>
       )}
       {apps.answered.length > 0 && (
@@ -138,11 +141,15 @@ function AppRequests({ apps }) {
   )
 }
 
-function AppRequestRow({ request }) {
+function AppRequestRow({ request, opened = false }) {
   const { locale } = useLocale()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(opened)
+  const row = useRef(null)
+  useEffect(() => {
+    if (opened) row.current?.scrollIntoView({ block: 'center' })
+  }, [opened])
   return (
-    <li className="help-row" id={request.id}>
+    <li className="help-row" id={request.id} ref={row}>
       <div className="help-row-top">
         <div className="help-row-text">
           <span className="help-row-name">{request.name}</span>
