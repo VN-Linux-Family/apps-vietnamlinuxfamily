@@ -785,6 +785,39 @@
   padding: 0.4rem 0.75rem;
 }
 
+.mod-reports .mod-link {
+  border-top: none;
+  padding-top: 0;
+  margin-bottom: 1rem;
+}
+
+.mod-reports select.input {
+  flex: 0 0 auto;
+  min-width: 0;
+  width: auto;
+  padding: 0.4rem 0.75rem;
+}
+
+.mod-note {
+  white-space: pre-wrap;
+}
+
+.mod-log-button {
+  align-self: flex-start;
+}
+
+.mod-log {
+  max-height: 24rem;
+  overflow: auto;
+  padding: 0.75rem;
+  border-radius: var(--radius-md, 8px);
+  background: var(--bg-secondary, #f4f4f0);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 /* ---------- Small screens ---------- */
 @media (max-width: 900px) {
   .alts-intro,
@@ -862,3 +895,6 @@
     padding: 1rem;
   }
 }
+.mod-kind { margin: 0.15rem 0; font-weight: 600; }
+.mod-urgent { border-left: 4px solid #c0392b; }
+.mod-urgent-text { color: #c0392b; }

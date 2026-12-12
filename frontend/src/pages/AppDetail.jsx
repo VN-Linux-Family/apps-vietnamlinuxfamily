@@ -7,6 +7,7 @@ import { SignInLink } from '../components/SignIn'
 import sampleApps, { sampleReviews } from '../data/apps'
 import AppCard from '../components/app/AppCard'
 import InstallBox from '../components/app/InstallBox'
+import ReportApp from '../components/app/ReportApp'
 import { marked } from 'marked'
 import StarRating from '../components/app/StarRating'
 import { IconArrowLeft, IconShield, IconExternalLink, IconDownload, IconCode, IconCopy, IconCheck, IconTerminal, IconReply, IconThumbsUp, IconFlag } from '../components/icons'
@@ -188,6 +189,8 @@ export default function AppDetail() {
             </a>
           )}
         </div>
+
+        <ReportApp key={app.slug} app={app} />
 
         {/* Screenshots */}
         {screenshots.length > 0 && (

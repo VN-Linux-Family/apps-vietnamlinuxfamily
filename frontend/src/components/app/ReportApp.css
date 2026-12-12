@@ -1,0 +1,20 @@
+.report-app { margin: 0.5rem 0 1.5rem; }
+.report-app-open {
+  display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.25rem 0; border: 0; background: none;
+  color: var(--text-muted); font: inherit; font-size: 0.9rem; cursor: pointer;
+}
+.report-app-open:hover { color: var(--text-primary); text-decoration: underline; }
+.report-app-open svg { width: 16px; height: 16px; }
+.report-app-done { margin: 0.5rem 0 0; color: var(--text-muted); }
+.report-app-form { padding: 1.25rem 1.5rem; display: flex; flex-direction: column; gap: 0.75rem; max-width: 640px; }
+.report-app-form h3 { margin: 0; }
+.report-app-form fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.report-app-form legend { font-weight: 600; margin-bottom: 0.4rem; }
+.report-app-kind { display: flex; gap: 0.5rem; align-items: baseline; cursor: pointer; }
+.report-app-note { display: flex; flex-direction: column; gap: 0.35rem; font-weight: 600; }
+.report-app-note textarea { width: 100%; box-sizing: border-box; resize: vertical; font-weight: normal; }
+.report-app-hint { margin: 0; font-size: 0.9rem; }
+.report-app-buttons { display: flex; gap: 0.5rem; }
+.report-app-mine-title { margin: 0.75rem 0 0; font-size: 0.9rem; }
+.report-app-mine { list-style: none; margin: 0.35rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.95rem; }
+.report-app-reply { margin: 0.25rem 0 0; white-space: pre-wrap; }
