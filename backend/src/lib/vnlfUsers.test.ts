@@ -24,7 +24,7 @@ test('an imported account finds its old row and keeps its role', async () => {
 test('an unconfirmed apps row with the same email is not handed over', async () => {
   const db = fakeD1()
   await addUser(db, 'a2', 'lan@example.com', 0)
-  assert.deepEqual(await userForClaims(db, { sub: 's2', email: 'lan@example.com', email_verified: true }), { refuse: 'email_unproven' })
+  assert.deepEqual(await userForClaims(db, { sub: 's2', email: 'lan@example.com', email_verified: true }), { refuse: 'apps_unconfirmed' })
   assert.equal((await sub(db, 'a2'))?.vnlf_sub, null)
 })
 
@@ -52,7 +52,7 @@ test('no name: the part of the email before @; no email: refused', async () => {
   const db = fakeD1()
   const got = await userForClaims(db, { sub: 's5', email: 'hoa@example.com', email_verified: false })
   assert.ok('user' in got && got.user.display_name === 'hoa' && got.user.email_verified === 0)
-  assert.deepEqual(await userForClaims(db, { sub: 's6' }), { refuse: 'email_unproven' })
+  assert.deepEqual(await userForClaims(db, { sub: 's6' }), { refuse: 'vnlf_unconfirmed' })
 })
 
 test('the old row already belongs to another VNLF account: refused, nothing changes', async () => {

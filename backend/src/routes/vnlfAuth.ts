@@ -3,16 +3,19 @@
 // a server log.
 import { Hono, type Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
-import { signJWT } from '../lib/crypto'
-import { authorizeUrl, callbackUrl, jwksFor, pkcePair, randomString, registerUrl, safeNext, verifyVnlfToken } from '../lib/vnlfId'
-import { userForClaims } from '../lib/vnlfUsers'
+import { signJWT } from '../lib/crypto.ts'
+import { authorizeUrl, callbackUrl, jwksFor, pkcePair, randomString, registerUrl, safeNext, verifyVnlfToken } from '../lib/vnlfId.ts'
+import { userForClaims } from '../lib/vnlfUsers.ts'
 import type { Env } from '../types'
 
 const vnlf = new Hono<{ Bindings: Env }>()
 
 // __Host-vnlf_auth: state, nonce, PKCE verifier and where to go after; one sign-in, ten minutes.
 const COOKIE = 'vnlf_auth'
-type Pending = { state: string; nonce: string; verifier: string; next: string }
+// h: a random value the website keeps in sessionStorage; it comes back in the fragment so /login/done only
+// takes a token from a sign-in this browser started.
+type Pending = { state: string; nonce: string; verifier: string; next: string; h: string }
+const BINDING = /^[A-Za-z0-9_-]{16,64}$/
 
 function back(c: Context<{ Bindings: Env }>, error: string) {
   deleteCookie(c, COOKIE, { prefix: 'host', path: '/', secure: true })
@@ -20,9 +23,10 @@ function back(c: Context<{ Bindings: Env }>, error: string) {
 }
 
 vnlf.get('/start', async (c) => {
-  if (!c.env.VNLF_ISSUER || !c.env.VNLF_CLIENT_SECRET) return back(c, 'vnlf')
+  const h = c.req.query('h') ?? ''
+  if (!c.env.VNLF_ISSUER || !c.env.VNLF_CLIENT_SECRET || !BINDING.test(h)) return back(c, 'vnlf')
   const { verifier, challenge } = await pkcePair()
-  const pending: Pending = { state: randomString(), nonce: randomString(), verifier, next: safeNext(c.req.query('next')) }
+  const pending: Pending = { state: randomString(), nonce: randomString(), verifier, next: safeNext(c.req.query('next')), h }
   setCookie(c, COOKIE, JSON.stringify(pending), { prefix: 'host', path: '/', secure: true, httpOnly: true, sameSite: 'Lax', maxAge: 600 })
   const request = { issuer: c.env.VNLF_ISSUER, clientId: c.env.VNLF_CLIENT_ID, apiUrl: c.env.API_URL, state: pending.state, nonce: pending.nonce, challenge }
   // ?screen=register opens VNLF ID's "create an account" page first.
@@ -38,7 +42,9 @@ vnlf.get('/callback', async (c) => {
   }
   const state = c.req.query('state')
   const code = c.req.query('code')
-  if (!pending || typeof pending.state !== 'string' || !state || state !== pending.state || !code) return back(c, 'vnlf')
+  if (!pending || typeof pending.state !== 'string' || !state || state !== pending.state || !code || !BINDING.test(String(pending.h))) {
+    return back(c, 'vnlf')
+  }
   // The cookie is spent now, whatever happens next: a second visit to this URL starts over.
   deleteCookie(c, COOKIE, { prefix: 'host', path: '/', secure: true })
 
@@ -68,10 +74,10 @@ vnlf.get('/callback', async (c) => {
   if (!claims) return back(c, 'vnlf')
 
   const found = await userForClaims(c.env.DB, claims)
-  if ('refuse' in found) return back(c, found.refuse === 'email_unproven' ? 'email_unproven' : 'vnlf_conflict')
+  if ('refuse' in found) return back(c, found.refuse === 'conflict' ? 'vnlf_conflict' : found.refuse)
   const u = found.user
-  const token = await signJWT({ sub: u.id, email: u.email, role: u.role, display_name: u.display_name }, c.env.JWT_SECRET)
-  const fragment = new URLSearchParams({ token, next: safeNext(pending.next) })
+  const token = await signJWT({ sub: u.id, email: u.email, role: u.role, display_name: u.display_name, tv: u.token_version }, c.env.JWT_SECRET)
+  const fragment = new URLSearchParams({ token, next: safeNext(pending.next), h: pending.h })
   c.header('Cache-Control', 'no-store')
   c.header('Referrer-Policy', 'no-referrer')
   return c.redirect(`${c.env.SITE_URL}/login/done#${fragment}`, 302)

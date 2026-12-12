@@ -23,8 +23,9 @@ test('an old apps row already linked to another sub is a conflict', () => {
 
 test('the same email links only when both sides proved it', () => {
   assert.deepEqual(planUserLink(claims, { ...none, byEmail: row() }), { link: 'u1' })
-  assert.deepEqual(planUserLink(claims, { ...none, byEmail: row({ email_verified: 0 }) }), { refuse: 'email_unproven' })
-  assert.deepEqual(planUserLink({ ...claims, email_verified: false }, { ...none, byEmail: row() }), { refuse: 'email_unproven' })
+  assert.deepEqual(planUserLink(claims, { ...none, byEmail: row({ email_verified: 0 }) }), { refuse: 'apps_unconfirmed' })
+  assert.deepEqual(planUserLink({ ...claims, email_verified: false }, { ...none, byEmail: row({ email_verified: 0 }) }), { refuse: 'apps_unconfirmed' })
+  assert.deepEqual(planUserLink({ ...claims, email_verified: false }, { ...none, byEmail: row() }), { refuse: 'vnlf_unconfirmed' })
   assert.deepEqual(planUserLink(claims, { ...none, byEmail: row({ vnlf_sub: 'other' }) }), { refuse: 'conflict' })
 })
 

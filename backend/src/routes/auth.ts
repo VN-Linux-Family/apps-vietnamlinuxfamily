@@ -1,7 +1,7 @@
 // Auth routes: the site's own token (refresh, me). Sign-in goes through VNLF ID (routes/vnlfAuth.ts).
 import { Hono } from 'hono'
-import { signJWT } from '../lib/crypto'
-import { requireAuth } from '../middleware/auth'
+import { signJWT } from '../lib/crypto.ts'
+import { requireAuth } from '../middleware/auth.ts'
 import type { Env, User } from '../types'
 
 const auth = new Hono<{ Bindings: Env }>()
@@ -19,6 +19,8 @@ for (const path of CLOSED) {
 // The CaramOS App Center keeps a member signed in while it is used: it trades its token for a new one (7 days)
 // at most once a day. A member deleted meanwhile gets 401.
 auth.post('/refresh', requireAuth, async (c) => {
+  // A VNLF ID token is refreshed at VNLF ID; turning it into a 7-day site token would outlive a sign-out there.
+  if (c.get('authKind') !== 'apps') return c.json({ error: 'Refresh this token at VNLF ID', code: 'use_vnlf_refresh' }, 401)
   const user = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(c.get('user').sub).first<User>()
   if (!user) return c.json({ error: 'Invalid or expired token' }, 401)
   const token = await signJWT({
@@ -26,6 +28,7 @@ auth.post('/refresh', requireAuth, async (c) => {
     email: user.email,
     role: user.role,
     display_name: user.display_name,
+    tv: user.token_version,
   }, c.env.JWT_SECRET)
   return c.json({
     token,

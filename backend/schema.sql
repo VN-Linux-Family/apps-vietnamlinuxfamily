@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS users (
   reset_token_expires TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-  vnlf_sub TEXT
+  vnlf_sub TEXT,
+  token_version INTEGER NOT NULL DEFAULT 0
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_vnlf_sub ON users(vnlf_sub) WHERE vnlf_sub IS NOT NULL;

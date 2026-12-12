@@ -20,6 +20,7 @@ export interface JWTPayload {
   email: string
   role: string
   display_name: string
+  tv?: number // users.token_version when the site token was made
   iat: number
   exp: number
 }
@@ -39,6 +40,7 @@ export interface User {
   created_at: string
   updated_at: string
   vnlf_sub: string | null
+  token_version: number
 }
 
 // App from DB

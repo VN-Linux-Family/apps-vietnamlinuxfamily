@@ -1,12 +1,12 @@
 // The apps user row for a VNLF ID account (rules in planUserLink). Imports carry .ts so `node --test`
 // can load this file as it is; esbuild bundles it the same.
-import { planUserLink, type Row, type VnlfClaims } from './vnlfId.ts'
+import { planUserLink, type Refusal, type Row, type VnlfClaims } from './vnlfId.ts'
 import type { User } from '../types.ts'
 
 // The owner's address gets the admin role on a new row, as registration did.
 const ADMIN_EMAIL = 'ledungb11@gmail.com'
 
-export type UserResult = { user: User } | { refuse: 'email_unproven' | 'conflict' }
+export type UserResult = { user: User } | { refuse: Refusal }
 
 const ROW = 'SELECT id, email_verified, vnlf_sub FROM users WHERE '
 
@@ -33,7 +33,7 @@ export async function userForClaims(db: D1Database, claims: VnlfClaims): Promise
     if (!linked.meta.changes) return { refuse: 'conflict' }
     id = plan.link
   } else {
-    if (!email) return { refuse: 'email_unproven' }
+    if (!email) return { refuse: 'vnlf_unconfirmed' }
     id = crypto.randomUUID().replace(/-/g, '')
     const name = (claims.name?.trim() || email.split('@')[0]).slice(0, 80)
     const role = email === ADMIN_EMAIL && claims.email_verified === true ? 'admin' : 'user'
@@ -51,7 +51,12 @@ export async function userForClaims(db: D1Database, claims: VnlfClaims): Promise
     }
   }
   if (claims.email_verified === true) {
-    await db.prepare("UPDATE users SET email_verified = 1, updated_at = datetime('now') WHERE id = ? AND email_verified = 0").bind(id).run()
+    // The email is proven now: site tokens handed out before (maybe to whoever typed this address first)
+    // stop working, through token_version.
+    await db
+      .prepare("UPDATE users SET email_verified = 1, token_version = token_version + 1, updated_at = datetime('now') WHERE id = ? AND email_verified = 0")
+      .bind(id)
+      .run()
   }
   const user = await db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<User>()
   return user ? { user } : { refuse: 'conflict' }

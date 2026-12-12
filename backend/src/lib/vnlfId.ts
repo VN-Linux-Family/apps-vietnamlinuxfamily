@@ -6,7 +6,8 @@ import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose'
 export type VnlfClaims = { sub: string; email?: string; email_verified?: boolean; name?: string; legacy_id?: string }
 export type Row = { id: string; email_verified: number; vnlf_sub: string | null }
 export type Found = { bySub: Row | null; byLegacy: Row | null; byEmail: Row | null }
-export type LinkPlan = { use: string } | { link: string } | { create: true } | { refuse: 'email_unproven' | 'conflict' }
+export type Refusal = 'apps_unconfirmed' | 'vnlf_unconfirmed' | 'conflict'
+export type LinkPlan = { use: string } | { link: string } | { create: true } | { refuse: Refusal }
 
 // Which apps row a VNLF ID account is. VNLF ID says which old apps id it came from (legacy_id, from the
 // import); otherwise the same email links only when both sides proved it, so nobody gets a row someone
@@ -17,7 +18,11 @@ export function planUserLink(claims: VnlfClaims, found: Found): LinkPlan {
   if (claims.legacy_id && found.byLegacy) return free(found.byLegacy) ? { link: found.byLegacy.id } : { refuse: 'conflict' }
   if (found.byEmail) {
     if (!free(found.byEmail)) return { refuse: 'conflict' }
-    return claims.email_verified === true && found.byEmail.email_verified === 1 ? { link: found.byEmail.id } : { refuse: 'email_unproven' }
+    // The apps row never proved its email: only we can join them (someone may have typed this address).
+    if (found.byEmail.email_verified !== 1) return { refuse: 'apps_unconfirmed' }
+    // The apps row did; the VNLF ID account must too before it gets that row.
+    if (claims.email_verified !== true) return { refuse: 'vnlf_unconfirmed' }
+    return { link: found.byEmail.id }
   }
   return { create: true }
 }
