@@ -2,7 +2,8 @@ import { useParams, Link } from 'react-router-dom'
 import { useState, useEffect } from 'react'
 import { useLocale } from '../i18n/useLocale.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
-import { api } from '../lib/api'
+import { api, signIn } from '../lib/api'
+import { SignInLink } from '../components/SignIn'
 import sampleApps, { sampleReviews } from '../data/apps'
 import AppCard from '../components/app/AppCard'
 import InstallBox from '../components/app/InstallBox'
@@ -94,7 +95,7 @@ export default function AppDetail() {
 
   const handleHelpful = async (reviewId) => {
     if (!isLoggedIn) {
-      alert(locale === 'vi' ? 'Vui lòng đăng nhập để đánh giá' : 'Please login to mark as helpful')
+      signIn()
       return
     }
     try {
@@ -279,7 +280,7 @@ export default function AppDetail() {
                     <button className="review-action" onClick={() => handleHelpful(review.id)}>
                       <IconThumbsUp /> {review.helpful_count} {t('helpful')}
                     </button>
-                    <button className="review-action" onClick={() => setShowReplyFor(showReplyFor === review.id ? null : review.id)}>
+                    <button className="review-action" onClick={() => (isLoggedIn ? setShowReplyFor(showReplyFor === review.id ? null : review.id) : signIn())}>
                       <IconReply /> {t('reply')}
                     </button>
                   </div>
@@ -319,7 +320,7 @@ export default function AppDetail() {
 
           {!isLoggedIn && (
             <p className="login-prompt">
-              <Link to="/login">{t('loginToReview')}</Link>
+              <SignInLink>{t('loginToReview')}</SignInLink>
             </p>
           )}
         </section>

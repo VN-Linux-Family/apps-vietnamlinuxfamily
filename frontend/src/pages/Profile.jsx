@@ -1,16 +1,16 @@
 import { useState, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useLocale } from '../i18n/useLocale.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { api, VNLF_ID } from '../lib/api'
 import { IconUser, IconShield } from '../components/icons'
+import { SignInNow } from '../components/SignIn'
 import StarRating from '../components/app/StarRating'
 import './Profile.css'
 
 export default function Profile() {
   const { t, locale } = useLocale()
   const { user, isLoggedIn, logout } = useAuth()
-  const navigate = useNavigate()
   const [myApps, setMyApps] = useState([])
   const [loading, setLoading] = useState(true)
 
@@ -27,18 +27,8 @@ export default function Profile() {
       .finally(() => setLoading(false))
   }, [isLoggedIn, user])
 
-  if (!isLoggedIn) {
-    return (
-      <div className="profile">
-        <div className="container">
-          <div className="submit-login-prompt">
-            <h2>{t('loginToReview')}</h2>
-            <button className="btn btn-primary" onClick={() => navigate('/login')}>{t('login')}</button>
-          </div>
-        </div>
-      </div>
-    )
-  }
+  // Needs an account: straight to VNLF ID, back here.
+  if (!isLoggedIn) return <SignInNow />
 
   return (
     <div className="profile">

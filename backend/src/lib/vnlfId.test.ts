@@ -114,13 +114,14 @@ test('tokenKind tells the site\'s own tokens from VNLF ID tokens by their header
   for (const bad of ['', 'abc', 'a.b', head({ alg: 'none' }), head({ alg: 'RS256' }), '%%%.e30.x']) assert.equal(tokenKind(bad), null)
 })
 
-test('the register screen of VNLF ID comes back to the same authorize request', async () => {
-  const { authorizeUrl, registerUrl } = await import('./vnlfId.ts')
+test('the authorize URL can ask VNLF ID for its register screen or one provider', async () => {
+  const { authorizeUrl } = await import('./vnlfId.ts')
   const opts = { issuer: ISSUER, clientId: 'apps-site', apiUrl: 'https://apps-api.example', state: 'st', nonce: 'no', challenge: 'ch' }
-  const url = new URL(registerUrl(opts))
-  assert.equal(url.origin + url.pathname, 'https://id.test/register')
-  assert.equal(url.searchParams.get('lang'), 'vi')
-  const back = url.searchParams.get('return_to')!
-  assert.ok(back.startsWith('/authorize?'))
-  assert.equal(ISSUER + back, authorizeUrl(opts))
+  const plain = Object.fromEntries(new URL(authorizeUrl(opts)).searchParams)
+  const register = new URL(authorizeUrl({ ...opts, screen: 'register' }))
+  assert.equal(register.origin + register.pathname, 'https://id.test/authorize')
+  assert.deepEqual(Object.fromEntries(register.searchParams), { ...plain, screen: 'register' })
+  for (const provider of ['google', 'discord'] as const) {
+    assert.deepEqual(Object.fromEntries(new URL(authorizeUrl({ ...opts, provider })).searchParams), { ...plain, provider })
+  }
 })

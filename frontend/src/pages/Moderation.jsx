@@ -5,13 +5,14 @@ import { useAuth } from '../hooks/useAuth.jsx'
 import { api } from '../lib/api'
 import { roughTime, tr } from '../lib/alt'
 import { Loading } from '../components/alt/parts'
+import { SignInNow } from '../components/SignIn'
 import './Alternatives.css'
 
 const TABS = ['apps', 'requests', 'software', 'notes', 'uses']
 
 export default function Moderation() {
   const { locale } = useLocale()
-  const { user } = useAuth()
+  const { user, isLoggedIn } = useAuth()
   const [queue, setQueue] = useState(null)
   const [tab, setTab] = useState('apps')
   const [error, setError] = useState('')
@@ -22,6 +23,8 @@ export default function Moderation() {
   }, [locale])
   useEffect(() => { if (allowed) load() }, [allowed, load])
 
+  // Needs an account: straight to VNLF ID, back here.
+  if (!isLoggedIn) return <SignInNow />
   if (!allowed) {
     return (
       <div className="alts container sw-page">

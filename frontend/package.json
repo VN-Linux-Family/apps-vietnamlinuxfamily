@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "deploy": "vite build && wrangler pages deploy dist --project-name vnlf-app-explorer"
+    "deploy": "vite build && wrangler pages deploy dist --project-name vnlf-app-explorer",
+    "test": "node --test 'src/**/*.test.js'"
   },
   "keywords": [],
   "author": "",

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback } from 'react'
+import { createContext, useContext, useState, useCallback, useEffect } from 'react'
 
 const AuthContext = createContext()
 
@@ -16,7 +16,7 @@ function expired(token) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     if (typeof window !== 'undefined') {
-      // A site token lasts 7 days: past that, the visitor is signed out here too, so /login shows its button.
+      // A site token lasts 7 days: past that, the visitor is signed out here too, and signs in again with a click.
       if (expired(localStorage.getItem('vnlf-token'))) {
         localStorage.removeItem('vnlf-user')
         localStorage.removeItem('vnlf-token')
@@ -47,6 +47,12 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('vnlf-user')
     localStorage.removeItem('vnlf-token')
   }, [])
+
+  // The API turned the token down (lib/api.js forgot it and is sending the visitor to sign in again).
+  useEffect(() => {
+    window.addEventListener('vnlf-signed-out', logout)
+    return () => window.removeEventListener('vnlf-signed-out', logout)
+  }, [logout])
 
   return (
     <AuthContext.Provider value={{ user, token, login, logout, isLoggedIn: !!user }}>

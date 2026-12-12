@@ -4,7 +4,7 @@
 import { Hono, type Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { signJWT } from '../lib/crypto.ts'
-import { authorizeUrl, callbackUrl, jwksFor, pkcePair, randomString, registerUrl, safeNext, verifyVnlfToken } from '../lib/vnlfId.ts'
+import { authorizeUrl, callbackUrl, hintsFrom, jwksFor, pkcePair, randomString, safeNext, verifyVnlfToken } from '../lib/vnlfId.ts'
 import { userForClaims } from '../lib/vnlfUsers.ts'
 import type { Env } from '../types'
 
@@ -28,9 +28,11 @@ vnlf.get('/start', async (c) => {
   const { verifier, challenge } = await pkcePair()
   const pending: Pending = { state: randomString(), nonce: randomString(), verifier, next: safeNext(c.req.query('next')), h }
   setCookie(c, COOKIE, JSON.stringify(pending), { prefix: 'host', path: '/', secure: true, httpOnly: true, sameSite: 'Lax', maxAge: 600 })
-  const request = { issuer: c.env.VNLF_ISSUER, clientId: c.env.VNLF_CLIENT_ID, apiUrl: c.env.API_URL, state: pending.state, nonce: pending.nonce, challenge }
-  // ?screen=register opens VNLF ID's "create an account" page first.
-  return c.redirect(c.req.query('screen') === 'register' ? registerUrl(request) : authorizeUrl(request), 302)
+  // ?screen=register opens VNLF ID's "create an account" page first, ?provider=google|discord that provider; both
+  // go through /authorize, so a browser already signed in on VNLF ID comes straight back.
+  const hints = hintsFrom(c.req.query('screen'), c.req.query('provider'))
+  const request = { issuer: c.env.VNLF_ISSUER, clientId: c.env.VNLF_CLIENT_ID, apiUrl: c.env.API_URL, state: pending.state, nonce: pending.nonce, challenge, ...hints }
+  return c.redirect(authorizeUrl(request), 302)
 })
 
 vnlf.get('/callback', async (c) => {

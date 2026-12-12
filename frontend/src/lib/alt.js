@@ -62,12 +62,16 @@ export function tr(locale, vi, en) {
 }
 
 // Where to go back after signing in: only paths on this site.
-export function loginPath(next) {
-  return `/login?next=${encodeURIComponent(next)}`
-}
-
 export function safeNext(value) {
   return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : '/'
+}
+
+// What /login does. Signed out, it goes straight on to VNLF ID ('sign-in'), unless the last sign-in came back
+// with a reason worth reading (known: a message exists for ?error=), which it shows with "Thử lại" ('show').
+// Signed in, it goes on to next ('next'); a plain 'vnlf' error then is only Back into an old callback.
+export function loginStep({ isLoggedIn, code, known }) {
+  if (isLoggedIn) return known && code !== 'vnlf' ? 'show' : 'next'
+  return known ? 'show' : 'sign-in'
 }
 
 // Popular picks for the start of the list, before computers have opened anything.

@@ -1,7 +1,8 @@
 import { Link, NavLink } from 'react-router-dom'
 import { useLocale } from '../../i18n/useLocale.jsx'
 import { useAuth } from '../../hooks/useAuth.jsx'
-import { vnlfLogoutUrl } from '../../lib/api'
+import { signOutOfVnlf } from '../../lib/api'
+import { SignInLink } from '../SignIn'
 import { useTheme } from '../../hooks/useTheme.jsx'
 import { IconPlus, IconUser, IconLogout, IconGlobe, IconSun, IconMoon, IconShield } from '../icons'
 import './Header.css'
@@ -69,7 +70,7 @@ export default function Header() {
                       {locale === 'vi' ? 'Kiểm duyệt' : 'Moderation'}
                     </Link>
                   )}
-                  <button onClick={() => { logout(); window.location.assign(vnlfLogoutUrl()) }} className="header-dropdown-item">
+                  <button onClick={() => { logout(); signOutOfVnlf() }} className="header-dropdown-item">
                     <IconLogout />
                     {t('logout')}
                   </button>
@@ -78,8 +79,8 @@ export default function Header() {
             </>
           ) : (
             <>
-              <Link to="/login" className="btn btn-ghost btn-sm">{t('login')}</Link>
-              <Link to="/register" className="btn btn-primary btn-sm">{t('register')}</Link>
+              <SignInLink className="btn btn-ghost btn-sm">{t('login')}</SignInLink>
+              <SignInLink screen="register" className="btn btn-primary btn-sm">{t('register')}</SignInLink>
             </>
           )}
         </nav>

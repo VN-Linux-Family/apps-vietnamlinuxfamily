@@ -41,7 +41,7 @@ async function world() {
   app.route('/api/auth', auth)
   app.get('/api/who', requireAuth, (c) => c.json(c.get('user')))
   const req = (path: string, init?: RequestInit) => app.request(path, init, env)
-  return { db, vnlfId, sign, req }
+  return { db, vnlfId, sign, req, issuer }
 }
 
 type World = Awaited<ReturnType<typeof world>>
@@ -145,4 +145,34 @@ test('site tokens from before the email was confirmed stop working', async () =>
   const after = await signIn(w, { sub: 's1', email: 'lan@example.com', email_verified: true })
   assert.equal((await w.req('/api/who', bearer(old))).status, 401)
   assert.equal((await w.req('/api/who', bearer(after.fragment.get('token')!))).status, 200)
+})
+
+test('start passes screen=register and provider=google|discord on to VNLF ID authorize, nothing else', async () => {
+  const w = await world()
+  const go = async (extra: string) => {
+    const res = await w.req(`/api/auth/vnlf/start?next=/&h=${H}${extra}`)
+    assert.equal(res.status, 302)
+    return new URL(res.headers.get('location') ?? '')
+  }
+  // Always /authorize: a browser already signed in on VNLF ID comes straight back, even from "Đăng ký".
+  const plain = await go('')
+  assert.equal(plain.origin + plain.pathname, `${w.issuer}/authorize`)
+  assert.equal(plain.searchParams.get('screen'), null)
+  assert.equal(plain.searchParams.get('provider'), null)
+  const register = await go('&screen=register')
+  assert.equal(register.origin + register.pathname, `${w.issuer}/authorize`)
+  assert.equal(register.searchParams.get('screen'), 'register')
+  assert.equal(register.searchParams.get('client_id'), 'apps-site')
+  for (const provider of ['google', 'discord']) {
+    const url = await go(`&provider=${provider}`)
+    assert.equal(url.origin + url.pathname, `${w.issuer}/authorize`)
+    assert.equal(url.searchParams.get('provider'), provider)
+  }
+  for (const extra of ['&screen=login', '&screen=REGISTER', '&provider=github', '&provider=google%20', '&provider=', '&screen=register%26x%3D1']) {
+    const url = await go(extra)
+    assert.equal(url.origin + url.pathname, `${w.issuer}/authorize`, extra)
+    assert.equal(url.searchParams.get('screen'), null, extra)
+    assert.equal(url.searchParams.get('provider'), null, extra)
+    assert.equal(url.searchParams.get('x'), null, extra)
+  }
 })
