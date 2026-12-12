@@ -1,0 +1,75 @@
+// Sign-in through VNLF ID (id.vietnamlinuxfamily.net), the one account for VNLF Social, this site and the
+// App Center. This site is the confidential OIDC client `apps-site`; its API also accepts VNLF ID access
+// tokens made for `caramos-app-center`.
+import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose'
+
+export type VnlfClaims = { sub: string; email?: string; email_verified?: boolean; name?: string; legacy_id?: string }
+export type Row = { id: string; email_verified: number; vnlf_sub: string | null }
+export type Found = { bySub: Row | null; byLegacy: Row | null; byEmail: Row | null }
+export type LinkPlan = { use: string } | { link: string } | { create: true } | { refuse: 'email_unproven' | 'conflict' }
+
+// Which apps row a VNLF ID account is. VNLF ID says which old apps id it came from (legacy_id, from the
+// import); otherwise the same email links only when both sides proved it, so nobody gets a row someone
+// else registered with their address.
+export function planUserLink(claims: VnlfClaims, found: Found): LinkPlan {
+  if (found.bySub) return { use: found.bySub.id }
+  const free = (r: Row) => r.vnlf_sub === null || r.vnlf_sub === claims.sub
+  if (claims.legacy_id && found.byLegacy) return free(found.byLegacy) ? { link: found.byLegacy.id } : { refuse: 'conflict' }
+  if (found.byEmail) {
+    if (!free(found.byEmail)) return { refuse: 'conflict' }
+    return claims.email_verified === true && found.byEmail.email_verified === 1 ? { link: found.byEmail.id } : { refuse: 'email_unproven' }
+  }
+  return { create: true }
+}
+
+// Checks a VNLF ID token (ES256 from its JWKS). Any problem, including VNLF ID being unreachable, is null.
+export async function verifyVnlfToken(
+  token: string,
+  opts: { issuer: string; audience: string; typ?: 'at+jwt'; nonce?: string; jwks: JWTVerifyGetKey },
+): Promise<VnlfClaims | null> {
+  try {
+    const { payload } = await jwtVerify(token, opts.jwks, {
+      issuer: opts.issuer,
+      audience: opts.audience,
+      algorithms: ['ES256'],
+      ...(opts.typ ? { typ: opts.typ } : {}),
+    })
+    if (opts.typ !== 'at+jwt' && opts.nonce !== undefined && payload.nonce !== opts.nonce) return null
+    if (typeof payload.sub !== 'string' || !payload.sub) return null
+    const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
+    return {
+      sub: payload.sub,
+      email: str(payload.email),
+      email_verified: payload.email_verified === true,
+      name: str(payload.name),
+      ...(str(payload.legacy_id) ? { legacy_id: str(payload.legacy_id) } : {}),
+    }
+  } catch {
+    return null
+  }
+}
+
+const keySets = new Map<string, JWTVerifyGetKey>()
+
+// One remote key set per issuer for the life of the isolate (jose caches the keys and refetches on an
+// unknown kid, at most every 30 s).
+export function jwksFor(issuer: string): JWTVerifyGetKey {
+  let set = keySets.get(issuer)
+  if (!set) {
+    set = createRemoteJWKSet(new URL(`${issuer}/jwks.json`), { timeoutDuration: 5000 })
+    keySets.set(issuer, set)
+  }
+  return set
+}
+
+const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+
+export function randomString(): string {
+  return b64url(crypto.getRandomValues(new Uint8Array(32)))
+}
+
+export async function pkcePair(): Promise<{ verifier: string; challenge: string }> {
+  const verifier = randomString()
+  const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
+  return { verifier, challenge }
+}
