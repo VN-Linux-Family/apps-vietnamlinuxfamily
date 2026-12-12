@@ -46,7 +46,18 @@ async function world() {
     assert.equal(res.status, 200)
     return { res, requests: ((await res.json()) as { requests: Answer[] }).requests }
   }
-  return { db, env, token, ask, status }
+  const forget = async (id: string, token = '') => {
+    const headers: Record<string, string> = { 'user-agent': 'CaramOS-App-Center/1.3.1' }
+    if (token) headers.authorization = `Bearer ${token}`
+    const res = await app.request(`/api/app-requests/${id}/account`, { method: 'DELETE', headers }, env)
+    return { status: res.status, body: (await res.json()) as { removed?: boolean, error?: string } }
+  }
+  const linked = async (name: string, token: string) => {
+    const res = await app.request('/api/app-requests', { method: 'POST', body: JSON.stringify({ name }),
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': '10.0.0.9', authorization: `Bearer ${token}` } }, env)
+    return ((await res.json()) as { linked?: boolean }).linked
+  }
+  return { db, env, token, ask, status, forget, linked }
 }
 
 const ids = (requests: Answer[]) => requests.map(r => r.id).sort()
@@ -135,4 +146,34 @@ test('the site\'s own session counts as the account too', async () => {
   const site = await signJWT({ sub: 'u1', email: 'lan@example.com', role: 'user', display_name: 'Lan', tv: 0 }, w.env.JWT_SECRET)
   const lark = await w.ask('Lark', site)
   assert.deepEqual((await w.status([], site)).requests.map(r => [r.id, r.name]), [[lark.id, 'Lark']])
+})
+
+test('the answer to a request says whether the account keeps it', async () => {
+  const w = await world()
+  assert.equal(await w.linked('Lark', await w.token('s1')), true)
+  assert.equal(await w.linked('Zalo', 'not-a-token'), false)
+})
+
+test('removed on one computer, the account no longer has it: other computers stop listing it', async () => {
+  const w = await world()
+  const s1 = await w.token('s1')
+  const lark = await w.ask('Lark', s1, '10.0.0.1')
+  const zalo = await w.ask('Zalo', s1, '10.0.0.1')
+  await w.ask('Lark', await w.token('s2'), '10.0.0.2')   // someone else asked for the same app
+  assert.deepEqual(await w.forget(lark.id, s1), { status: 200, body: { removed: true } })
+  assert.deepEqual(ids((await w.status([], s1)).requests), [zalo.id])
+  // Only this member's link goes: the request and the other member's stay.
+  assert.deepEqual(ids((await w.status([], await w.token('s2'))).requests), [lark.id])
+  assert.deepEqual(ids((await w.status([lark.id])).requests), [lark.id])
+  // Removing it again (Undo came too late on another computer) is not an error.
+  assert.deepEqual(await w.forget(lark.id, s1), { status: 200, body: { removed: false } })
+})
+
+test('removing needs the account, and a request id', async () => {
+  const w = await world()
+  const lark = await w.ask('Lark', await w.token('s1'))
+  assert.equal((await w.forget(lark.id)).status, 401)
+  assert.equal((await w.forget(lark.id, 'not-a-token')).status, 401)
+  assert.equal((await w.forget('not-an-id', await w.token('s1'))).status, 400)
+  assert.deepEqual(ids((await w.status([], await w.token('s1'))).requests), [lark.id])
 })

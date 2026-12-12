@@ -6,6 +6,8 @@
 //   GET  /api/app-requests                 the public list: being looked for (with the apps members
 //                                          suggested, POST /api/installers/requests/:id/suggest), and
 //                                          recently answered
+//   DELETE /api/app-requests/:id/account   signed in: the member no longer wants it; the account stops keeping it,
+//                                          so the member's other computers stop listing it -> { removed }
 //
 // The requests are rows of help_requests with kind 'app' (migrations/0005), moderated on the
 // Moderation page like the Windows installers: a new name stays private until a moderator approves
@@ -19,14 +21,19 @@
 // this site's session), the request is also kept with that member (help_request_accounts, migrations/0010), and every
 // computer signed in to the account lists it with its answer. Sent signed out, it stays with its computer: only the
 // ids that computer keeps find it. A token that is not good (expired, wrong) counts as signed out, as optionalAuth
-// does everywhere: the request still goes in, without the account.
+// does everywhere: the request still goes in, without the account; the answer's `linked` says whether the account
+// keeps it, so the App Center knows which requests leave the account with the ones removed elsewhere.
+//
+// Removing (owner check 13/12): the × of a request in the App Center took it off one computer only, and the account
+// brought it back on the others. Signed in, the App Center now also asks the site to drop the member's link to it. The
+// request itself stays (others may have asked for the same app), with its answer and its count.
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { cachedJson, cleanText, newId, sha256Hex } from '../lib/http.ts'
 import { nameKey } from '../lib/names.ts'
 import { countReport } from '../lib/reportLimits.ts'
 import { installId, stateOf } from '../lib/appRequests.ts'
-import { optionalAuth } from '../middleware/auth.ts'
+import { optionalAuth, requireAuth } from '../middleware/auth.ts'
 import type { Env } from '../types'
 
 const appRequests = new Hono<{ Bindings: Env }>()
@@ -78,7 +85,16 @@ appRequests.post('/', optionalAuth, async (c) => {
       .bind(request.id, member.sub, name))
   }
   if (statements.length) await db.batch(statements)
-  return c.json({ request: answer(request), counted }, 201)
+  return c.json({ request: answer(request), counted, linked: !!member }, 201)
+})
+
+// --- Remove from the account ---
+appRequests.delete('/:id/account', requireAuth, async (c) => {
+  const id = c.req.param('id')
+  if (!ID.test(id)) return c.json({ error: 'Invalid request id' }, 400)
+  const result = await c.env.DB.prepare('DELETE FROM help_request_accounts WHERE request_id = ? AND user_id = ?')
+    .bind(id, c.get('user').sub).run()
+  return c.json({ removed: (result.meta?.changes ?? 0) > 0 })
 })
 
 // A request as the App Center sees it: its state and, once found, the app and the id that installs it.
