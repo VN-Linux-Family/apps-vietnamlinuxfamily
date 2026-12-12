@@ -29,9 +29,22 @@ class Statement {
   }
 }
 
-export function fakeD1(): D1Database {
+// migrations: files of migrations/ to run after schema.sql, for tables it does not have (help_requests is in
+// 0002). schema.sql already has the columns later migrations added to its own tables: those statements are skipped.
+export function fakeD1(migrations: string[] = []): D1Database {
   const db = new DatabaseSync(':memory:')
   db.exec(readFileSync(new URL('../../schema.sql', import.meta.url), 'utf8'))
+  for (const file of migrations) {
+    const sql = readFileSync(new URL(`../../migrations/${file}`, import.meta.url), 'utf8')
+      .split('\n').filter((line) => !line.trimStart().startsWith('--')).join('\n')
+    for (const statement of sql.split(/;\s*(?:\n|$)/).map((s) => s.trim()).filter(Boolean)) {
+      try {
+        db.exec(statement)
+      } catch (error) {
+        if (!/duplicate column name/.test(String(error))) throw error
+      }
+    }
+  }
   return {
     prepare: (sql: string) => new Statement(db, sql),
     batch: async (stmts: Statement[]) => Promise.all(stmts.map((s) => s.run())),

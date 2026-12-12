@@ -1,7 +1,8 @@
 // "Nhờ tìm app": apps a CaramOS computer looked for in its App Center and did not find.
 //   POST /api/app-requests                 from the App Center, when its user pressed "Nhờ tìm app":
 //                                          { name, note? } -> { request: { id, state, app } }
-//   GET  /api/app-requests/status?ids=…    the App Center asks how its own requests are going
+//   GET  /api/app-requests/status?ids=…    the App Center asks how its own requests are going; signed in, the
+//                                          account's requests come too, with the name and when it was asked
 //   GET  /api/app-requests                 the public list: being looked for (with the apps members
 //                                          suggested, POST /api/installers/requests/:id/suggest), and
 //                                          recently answered
@@ -12,13 +13,20 @@
 // found) or as having no Linux version (resolved, outcome no_linux).
 //
 // What a computer sends: the name the user typed and, if they wrote one, a note. Nothing about
-// the computer or person; no IP address is stored (report_limits keeps a daily hash).
+// the computer; no IP address is stored (report_limits keeps a daily hash).
+//
+// Requests follow the VNLF account (owner 2026-12-12): sent with a sign-in token (the App Center's VNLF ID token, or
+// this site's session), the request is also kept with that member (help_request_accounts, migrations/0010), and every
+// computer signed in to the account lists it with its answer. Sent signed out, it stays with its computer: only the
+// ids that computer keeps find it. A token that is not good (expired, wrong) counts as signed out, as optionalAuth
+// does everywhere: the request still goes in, without the account.
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { cachedJson, cleanText, newId, sha256Hex } from '../lib/http'
-import { nameKey } from '../lib/names'
-import { countReport } from './installers'
-import { installId, stateOf } from '../lib/appRequests'
+import { cachedJson, cleanText, newId, sha256Hex } from '../lib/http.ts'
+import { nameKey } from '../lib/names.ts'
+import { countReport } from '../lib/reportLimits.ts'
+import { installId, stateOf } from '../lib/appRequests.ts'
+import { optionalAuth } from '../middleware/auth.ts'
 import type { Env } from '../types'
 
 const appRequests = new Hono<{ Bindings: Env }>()
@@ -34,7 +42,7 @@ const sendSchema = z.object({
 })
 
 // --- Send ---
-appRequests.post('/', async (c) => {
+appRequests.post('/', optionalAuth, async (c) => {
   const parsed = sendSchema.safeParse(await c.req.json().catch(() => null))
   if (!parsed.success) return c.json({ error: 'Invalid input' }, 400)
   const name = cleanText(parsed.data.name, 120)
@@ -62,6 +70,13 @@ appRequests.post('/', async (c) => {
   if (note.length >= 3) {
     statements.push(db.prepare(`INSERT INTO help_request_uses (id, request_id, content) VALUES (?, ?, ?)`).bind(newId(), request.id, note))
   }
+  const member = c.get('user')
+  if (member) {
+    // The member's own words and time; asking again moves it up.
+    statements.push(db.prepare(`INSERT INTO help_request_accounts (request_id, user_id, name) VALUES (?, ?, ?)
+        ON CONFLICT (request_id, user_id) DO UPDATE SET name = excluded.name, asked_at = datetime('now')`)
+      .bind(request.id, member.sub, name))
+  }
   if (statements.length) await db.batch(statements)
   return c.json({ request: answer(request), counted }, 201)
 })
@@ -79,14 +94,38 @@ function answer(r: Row) {
 }
 
 // --- Status, for the App Center ---
-appRequests.get('/status', (c) => cachedJson(c, 60, async () => {
+// The requests of these ids (the ones this computer keeps) and, with a sign-in token, the account's newest MAX_IDS,
+// each once. The account's carry name (as the member typed it) and asked_at ("YYYY-MM-DD HH:MM:SS", UTC), so a
+// computer that did not send it can list it. With a token the answer is private and never cached (cachedJson).
+const COLUMNS = 'r.id, r.status, r.outcome, r.app_id, a.slug, a.name, a.flatpak_id, a.app_center_id'
+
+appRequests.get('/status', optionalAuth, (c) => cachedJson(c, 60, async () => {
   const ids = [...new Set((c.req.query('ids') || '').split(',').map(id => id.trim()).filter(id => ID.test(id)))].slice(0, MAX_IDS)
-  if (!ids.length) return { requests: [] }
-  const rows = await c.env.DB.prepare(`SELECT r.id, r.status, r.outcome, r.app_id, a.slug, a.name, a.flatpak_id, a.app_center_id
-      FROM help_requests r LEFT JOIN apps a ON a.id = r.app_id
-      WHERE r.kind = 'app' AND r.id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all<Row>()
-  return { requests: rows.results.map(answer) }
+  const member = c.get('user')
+  if (!ids.length && !member) return { requests: [] }
+  const db = c.env.DB
+  const none = { results: [] as Row[] }
+  const [asked, mine] = await Promise.all([
+    ids.length
+      ? db.prepare(`SELECT ${COLUMNS} FROM help_requests r LEFT JOIN apps a ON a.id = r.app_id
+          WHERE r.kind = 'app' AND r.id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all<Row>()
+      : none,
+    member
+      ? db.prepare(`SELECT ${COLUMNS}, m.name AS asked_name, m.asked_at FROM help_request_accounts m
+          JOIN help_requests r ON r.id = m.request_id LEFT JOIN apps a ON a.id = r.app_id
+          WHERE m.user_id = ? AND r.kind = 'app' ORDER BY m.asked_at DESC LIMIT ?`).bind(member.sub, MAX_IDS).all<Row>()
+      : none,
+  ])
+  const account = new Map(mine.results.map(r => [r.id as string, r]))
+  const requests = asked.results.map(r => account.has(r.id) ? ofAccount(account.get(r.id)!) : answer(r))
+  const listed = new Set(requests.map(r => r.id))
+  for (const r of mine.results) if (!listed.has(r.id)) requests.push(ofAccount(r))
+  return { requests }
 }))
+
+function ofAccount(r: Row) {
+  return { ...answer(r), name: r.asked_name, asked_at: r.asked_at }
+}
 
 // --- The public list ---
 // Names nobody has checked yet stay private (pending); hidden ones are never shown.
