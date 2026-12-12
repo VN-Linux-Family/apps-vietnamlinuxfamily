@@ -98,3 +98,16 @@ export function safeNext(next: string | undefined | null): string {
   if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\') || /[\u0000-\u001f]/.test(next)) return '/'
   return next.slice(0, 1024)
 }
+
+// Which kind of bearer token this is, from its header only (the signature is checked afterwards):
+// the site's own HS256 session token, or an ES256 token from VNLF ID.
+export function tokenKind(token: string): 'apps' | 'vnlf' | null {
+  const head = token.split('.')
+  if (head.length !== 3) return null
+  try {
+    const { alg } = JSON.parse(atob(head[0].replace(/-/g, '+').replace(/_/g, '/'))) as { alg?: unknown }
+    return alg === 'HS256' ? 'apps' : alg === 'ES256' ? 'vnlf' : null
+  } catch {
+    return null
+  }
+}

@@ -1,6 +1,8 @@
 // Auth middleware — extracts JWT from Authorization header
 import { Context, Next } from 'hono'
 import { verifyJWT } from '../lib/crypto'
+import { jwksFor, tokenKind, verifyVnlfToken } from '../lib/vnlfId'
+import { userForClaims } from '../lib/vnlfUsers'
 import type { Env, JWTPayload } from '../types'
 
 // Add user to Hono context
@@ -10,6 +12,30 @@ declare module 'hono' {
   }
 }
 
+// The App Center signs in with VNLF ID and sends its access token (audience caramos-app-center);
+// the website sends this site's own HS256 token. Both end up as the same user row.
+const APP_CENTER = 'caramos-app-center'
+
+type Bearer = { user: JWTPayload } | { error: string; code?: string }
+
+async function bearerUser(c: Context<{ Bindings: Env }>, token: string): Promise<Bearer> {
+  const invalid = { error: 'Invalid or expired token' }
+  const kind = tokenKind(token)
+  if (kind === 'apps') {
+    const payload = await verifyJWT<JWTPayload>(token, c.env.JWT_SECRET)
+    return payload ? { user: payload } : invalid
+  }
+  if (kind !== 'vnlf' || !c.env.VNLF_ISSUER) return invalid
+  const issuer = c.env.VNLF_ISSUER
+  const claims = await verifyVnlfToken(token, { issuer, audience: APP_CENTER, typ: 'at+jwt', jwks: jwksFor(issuer) })
+  if (!claims) return invalid
+  const found = await userForClaims(c.env.DB, claims)
+  if ('refuse' in found) return { error: 'This email belongs to another account on the apps site', code: found.refuse }
+  const now = Math.floor(Date.now() / 1000)
+  const u = found.user
+  return { user: { sub: u.id, email: u.email, role: u.role, display_name: u.display_name, iat: now, exp: now + 60 } }
+}
+
 // Required auth — returns 401 if missing/invalid
 export async function requireAuth(c: Context<{ Bindings: Env }>, next: Next) {
   const auth = c.req.header('Authorization')
@@ -17,13 +43,12 @@ export async function requireAuth(c: Context<{ Bindings: Env }>, next: Next) {
     return c.json({ error: 'Unauthorized' }, 401)
   }
 
-  const token = auth.slice(7)
-  const payload = await verifyJWT<JWTPayload>(token, c.env.JWT_SECRET)
-  if (!payload) {
-    return c.json({ error: 'Invalid or expired token' }, 401)
+  const found = await bearerUser(c, auth.slice(7))
+  if ('error' in found) {
+    return c.json(found, 401)
   }
 
-  c.set('user', payload)
+  c.set('user', found.user)
   await next()
 }
 
@@ -31,10 +56,9 @@ export async function requireAuth(c: Context<{ Bindings: Env }>, next: Next) {
 export async function optionalAuth(c: Context<{ Bindings: Env }>, next: Next) {
   const auth = c.req.header('Authorization')
   if (auth?.startsWith('Bearer ')) {
-    const token = auth.slice(7)
-    const payload = await verifyJWT<JWTPayload>(token, c.env.JWT_SECRET)
-    if (payload) {
-      c.set('user', payload)
+    const found = await bearerUser(c, auth.slice(7))
+    if ('user' in found) {
+      c.set('user', found.user)
     }
   }
   await next()

@@ -104,3 +104,11 @@ test('next stays a path on this site', async () => {
   assert.equal(safeNext('/community-help?id=3'), '/community-help?id=3')
   for (const bad of ['//evil.example', '/\\evil.example', 'https://evil.example', 'app', '', undefined, '/\nx']) assert.equal(safeNext(bad), '/')
 })
+
+test('tokenKind tells the site\'s own tokens from VNLF ID tokens by their header', async () => {
+  const { tokenKind } = await import('./vnlfId.ts')
+  const head = (h: object) => `${Buffer.from(JSON.stringify(h)).toString('base64url')}.e30.sig`
+  assert.equal(tokenKind(head({ alg: 'HS256', typ: 'JWT' })), 'apps')
+  assert.equal(tokenKind(head({ alg: 'ES256', typ: 'at+jwt', kid: 'k1' })), 'vnlf')
+  for (const bad of ['', 'abc', 'a.b', head({ alg: 'none' }), head({ alg: 'RS256' }), '%%%.e30.x']) assert.equal(tokenKind(bad), null)
+})
