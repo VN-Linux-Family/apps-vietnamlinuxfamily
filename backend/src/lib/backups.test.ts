@@ -24,6 +24,17 @@ test('the App Center\'s own count is kept when it fits the lists', () => {
   for (const wrong of [0, 5, 2.5, '3', -1, null]) assert.equal(checkBackup({ content, app_count: wrong })?.appCount, 4)
 })
 
+test('an automatic backup needs the computer\'s hash', () => {
+  const device = '0123456789abcdef0123456789abcdef'
+  const auto = checkBackup({ content: list(), auto: true, device })
+  assert.deepEqual([auto?.auto, auto?.device], [true, device])
+  for (const body of [{ auto: true }, { auto: true, device: 'ABC' }, { auto: true, device: device + '0' },
+    { auto: 'yes', device }, { device }]) {
+    const checked = checkBackup({ content: list(), ...body })
+    assert.deepEqual([checked?.auto, checked?.device], [false, ''], JSON.stringify(body))
+  }
+})
+
 test('missing lists are empty, repeated ids count once', () => {
   const checked = checkBackup({ content: { format: 'caramos-apps', version: 1, flathub: ['a.b.C', 'a.b.C'] } })
   assert.ok(checked)

@@ -1,6 +1,7 @@
 // "Sao lưu ứng dụng" in a member's account (CaramOS App Center, owner 2026-12-12): the App Center saves its app
 // list (.caramos-apps, see lib/backups.ts) here and installs from it on another computer. Only the member who saved a
-// backup sees it. Signed-in members with a verified email; the newest 10 are kept.
+// backup sees it. Signed-in members with a verified email; the newest 10 are kept. An automatic backup ("Tự động sao
+// lưu") replaces the same computer's previous automatic one.
 import { Hono } from 'hono'
 import { requireAuth, requireVerified } from '../middleware/auth'
 import { countToday, newId } from '../lib/http'
@@ -11,9 +12,9 @@ const backups = new Hono<{ Bindings: Env }>()
 backups.use('*', requireAuth, requireVerified)
 
 type Row = Record<string, any>
-const META = 'id, label, edition, caramos, app_count, created_at'
+const META = 'id, label, edition, caramos, app_count, auto, created_at'
 const meta = (r: Row) => ({ id: r.id, label: r.label, edition: r.edition, caramos: r.caramos, app_count: r.app_count,
-  created_at: r.created_at })
+  auto: r.auto === 1, created_at: r.created_at })
 
 backups.get('/', async (c) => {
   const rows = await c.env.DB.prepare(`SELECT ${META} FROM app_backups WHERE user_id = ?
@@ -37,10 +38,16 @@ backups.post('/', async (c) => {
     return c.json({ error: 'Too many backups today, try tomorrow', code: 'rate_limited' }, 429)
   }
   const id = newId()
+  // A computer keeps one automatic backup: the new one replaces the old.
+  const replaced = checked.auto
+    ? [db.prepare('DELETE FROM app_backups WHERE user_id = ? AND auto = 1 AND device = ?').bind(user.sub, checked.device)]
+    : []
   await db.batch([
-    db.prepare(`INSERT INTO app_backups (id, user_id, label, edition, caramos, app_count, content)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .bind(id, user.sub, checked.label, checked.content.edition, checked.content.caramos, checked.appCount, checked.json),
+    ...replaced,
+    db.prepare(`INSERT INTO app_backups (id, user_id, label, edition, caramos, app_count, content, auto, device)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, user.sub, checked.label, checked.content.edition, checked.content.caramos, checked.appCount, checked.json,
+        checked.auto ? 1 : 0, checked.device),
     db.prepare(`DELETE FROM app_backups WHERE user_id = ? AND id NOT IN (SELECT id FROM app_backups WHERE user_id = ?
         ORDER BY created_at DESC, rowid DESC LIMIT ?)`).bind(user.sub, user.sub, KEEP_BACKUPS),
   ])
