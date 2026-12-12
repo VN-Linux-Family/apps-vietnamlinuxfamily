@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useLocale } from '../../i18n/useLocale.jsx'
 import { useAuth } from '../../hooks/useAuth.jsx'
-import { api, VNLF_ID } from '../../lib/api'
+import { api, VNLF_ID, vnlfStartUrl } from '../../lib/api'
 import { loginPath, tr } from '../../lib/alt'
 import { IconSearch, IconThumbsUp, IconPlus } from '../icons'
 import './alt.css'
@@ -62,7 +62,7 @@ export function ContributeNotice({ action }) {
       {tr(locale, `Xác nhận email để ${action}: mở `, `Verify your email to ${action}: open `)}
       <a href={`${VNLF_ID}/account?lang=${locale === 'vi' ? 'vi' : 'en'}`}>{tr(locale, 'trang tài khoản VNLF', 'your VNLF account')}</a>
       {tr(locale, ', bấm gửi lại thư xác nhận, mở link trong thư, rồi ', ', send the confirmation email again, open its link, then ')}
-      <Link to={loginPath(location.pathname + location.search)}>{tr(locale, 'đăng nhập lại', 'sign in again')}</Link>.
+      <a href={vnlfStartUrl(location.pathname + location.search)}>{tr(locale, 'đăng nhập lại', 'sign in again')}</a>.
     </p>
   )
 }
