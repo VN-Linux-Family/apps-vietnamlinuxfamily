@@ -1,6 +1,7 @@
 import { Link, NavLink } from 'react-router-dom'
 import { useLocale } from '../../i18n/useLocale.jsx'
 import { useAuth } from '../../hooks/useAuth.jsx'
+import { vnlfLogoutUrl } from '../../lib/api'
 import { useTheme } from '../../hooks/useTheme.jsx'
 import { IconPlus, IconUser, IconLogout, IconGlobe, IconSun, IconMoon, IconShield } from '../icons'
 import './Header.css'
@@ -68,7 +69,7 @@ export default function Header() {
                       {locale === 'vi' ? 'Kiểm duyệt' : 'Moderation'}
                     </Link>
                   )}
-                  <button onClick={logout} className="header-dropdown-item">
+                  <button onClick={() => { logout(); window.location.assign(vnlfLogoutUrl()) }} className="header-dropdown-item">
                     <IconLogout />
                     {t('logout')}
                   </button>

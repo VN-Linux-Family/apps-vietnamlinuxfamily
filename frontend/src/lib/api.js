@@ -7,10 +7,27 @@ const API_BASE = import.meta.env.VITE_API_URL ||
 // sends the browser to VNLF ID and back to /login/done with this site's token in the URL fragment.
 export const VNLF_ID = import.meta.env.VITE_VNLF_ISSUER || 'https://id.vietnamlinuxfamily.net'
 
+// A random value kept in this tab until a sign-in finishes; /login/done only takes a token that brings it
+// back, so a link with someone else's token cannot sign this browser in.
+function binding() {
+  const kept = sessionStorage.getItem('vnlf-h')
+  if (kept) return kept
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  const h = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  sessionStorage.setItem('vnlf-h', h)
+  return h
+}
+
 export function vnlfStartUrl(next, screen) {
-  const params = new URLSearchParams({ next: next || '/' })
+  const params = new URLSearchParams({ next: next || '/', h: binding() })
   if (screen) params.set('screen', screen)
   return `${API_BASE}/auth/vnlf/start?${params}`
+}
+
+// Signing out of the site also ends the VNLF ID session in this browser (a shared or lab computer).
+export function vnlfLogoutUrl() {
+  const params = new URLSearchParams({ client_id: 'apps-site', post_logout_redirect_uri: `${window.location.origin}/` })
+  return `${VNLF_ID}/logout?${params}`
 }
 
 export function getMeWith(token) {

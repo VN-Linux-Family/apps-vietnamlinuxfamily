@@ -1,16 +1,20 @@
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { useLocale } from '../i18n/useLocale.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
-import { vnlfStartUrl } from '../lib/api'
+import { VNLF_ID, vnlfStartUrl } from '../lib/api'
 import { safeNext, tr } from '../lib/alt'
 import './Auth.css'
 
 // Why the last sign-in came back here (?error= from the API's VNLF ID callback).
 const ERRORS = {
   vnlf: ['Chưa đăng nhập được. Bạn bấm nút bên dưới thử lại nhé.', 'Sign-in did not finish. Please press the button below again.'],
-  email_unproven: [
-    'Email này đã có một tài khoản khác trên trang ứng dụng mà chưa được xác nhận, nên bọn mình chưa tự gộp hai tài khoản. Bạn đăng nhập bằng đúng email và mật khẩu cũ của trang ứng dụng, hoặc nhắn bọn mình để gộp giúp.',
-    'This email already has another, unconfirmed account on the apps site, so the two were not joined. Sign in with the old apps site email and password, or contact us to join them.',
+  apps_unconfirmed: [
+    'Email này đã có một tài khoản khác trên trang ứng dụng, mà tài khoản đó chưa từng xác nhận email, nên bọn mình không tự gộp. Bạn nhắn bọn mình để gộp giúp nhé.',
+    'This email already has another account on the apps site that never confirmed it, so we did not join them. Contact us and we will.',
+  ],
+  vnlf_unconfirmed: [
+    'Email này đã có tài khoản trên trang ứng dụng. Bạn xác nhận email ở trang tài khoản VNLF trước (bấm gửi lại thư xác nhận, mở link trong thư), rồi đăng nhập lại.',
+    'This email already has an apps site account. Confirm your email on your VNLF account page first (send the confirmation email again, open its link), then sign in again.',
   ],
   vnlf_conflict: [
     'Tài khoản trang ứng dụng này đã gắn với một tài khoản VNLF khác. Bạn nhắn bọn mình để gộp giúp nhé.',
@@ -43,15 +47,29 @@ export default function Login() {
   const { isLoggedIn } = useAuth()
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
-  const error = ERRORS[params.get('error')]
+  const code = params.get('error')
+  const error = ERRORS[code]
   // Already signed in (for example Back from VNLF ID into an old callback): go on.
-  if (isLoggedIn) return <Navigate to={next} replace />
+  // A plain 'vnlf' error while signed in is that old callback; other errors are worth reading.
+  if (isLoggedIn && (!error || code === 'vnlf')) return <Navigate to={next} replace />
   return (
     <VnlfCard
       title={tr(locale, 'Đăng nhập', 'Sign in')}
       button={tr(locale, 'Đăng nhập bằng tài khoản VNLF', 'Sign in with your VNLF account')}
       href={vnlfStartUrl(next)}
-      error={error && tr(locale, error[0], error[1])}
+      error={
+        error && (
+          <>
+            {tr(locale, error[0], error[1])}
+            {code === 'vnlf_unconfirmed' && (
+              <>
+                {' '}
+                <a href={`${VNLF_ID}/account?lang=${locale === 'vi' ? 'vi' : 'en'}`} style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}>{tr(locale, 'Mở trang tài khoản VNLF', 'Open your VNLF account')}</a>
+              </>
+            )}
+          </>
+        )
+      }
       footer={
         <p className="auth-switch">
           {tr(locale, 'Chưa có tài khoản? ', 'No account yet? ')}
