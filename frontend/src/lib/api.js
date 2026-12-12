@@ -1,5 +1,6 @@
 // API client for VNLF App Explorer backend
 import { safeNext } from './alt.js'
+import { reportsQuery } from './appReports.js'
 
 // import.meta.env is Vite's; the tests run this file under plain Node.
 const ENV = import.meta.env || {}
@@ -214,4 +215,17 @@ export const api = {
 
   moderate: (kind, id, data) =>
     request(`/moderation/${kind}/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify(data) }),
+
+  // "Báo cáo app": the form on an app page (signed in), and the account's reports with their status and reply.
+  sendAppReport: (data) => request('/app-reports', { method: 'POST', body: JSON.stringify(data) }),
+
+  myAppReports: () => request('/app-reports/mine'),
+
+  // The reports, for moderators only.
+  getAppReports: (filters) => request(`/moderation/app-reports${reportsQuery(filters)}`),
+
+  getAppReport: (id) => request(`/moderation/app-reports/${encodeURIComponent(id)}`),
+
+  answerAppReport: (id, data) =>
+    request(`/moderation/app-reports/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify(data) }),
 }
