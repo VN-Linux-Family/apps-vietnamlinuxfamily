@@ -4,7 +4,7 @@
 import { Hono, type Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { signJWT } from '../lib/crypto'
-import { authorizeUrl, callbackUrl, jwksFor, pkcePair, randomString, safeNext, verifyVnlfToken } from '../lib/vnlfId'
+import { authorizeUrl, callbackUrl, jwksFor, pkcePair, randomString, registerUrl, safeNext, verifyVnlfToken } from '../lib/vnlfId'
 import { userForClaims } from '../lib/vnlfUsers'
 import type { Env } from '../types'
 
@@ -24,10 +24,9 @@ vnlf.get('/start', async (c) => {
   const { verifier, challenge } = await pkcePair()
   const pending: Pending = { state: randomString(), nonce: randomString(), verifier, next: safeNext(c.req.query('next')) }
   setCookie(c, COOKIE, JSON.stringify(pending), { prefix: 'host', path: '/', secure: true, httpOnly: true, sameSite: 'Lax', maxAge: 600 })
-  return c.redirect(
-    authorizeUrl({ issuer: c.env.VNLF_ISSUER, clientId: c.env.VNLF_CLIENT_ID, apiUrl: c.env.API_URL, state: pending.state, nonce: pending.nonce, challenge }),
-    302,
-  )
+  const request = { issuer: c.env.VNLF_ISSUER, clientId: c.env.VNLF_CLIENT_ID, apiUrl: c.env.API_URL, state: pending.state, nonce: pending.nonce, challenge }
+  // ?screen=register opens VNLF ID's "create an account" page first.
+  return c.redirect(c.req.query('screen') === 'register' ? registerUrl(request) : authorizeUrl(request), 302)
 })
 
 vnlf.get('/callback', async (c) => {

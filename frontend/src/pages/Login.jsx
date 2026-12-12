@@ -1,75 +1,64 @@
-import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { useLocale } from '../i18n/useLocale.jsx'
-import { useAuth } from '../hooks/useAuth.jsx'
-import { api } from '../lib/api'
-import { safeNext } from '../lib/alt'
+import { vnlfStartUrl } from '../lib/api'
+import { safeNext, tr } from '../lib/alt'
 import './Auth.css'
 
-export default function Login() {
-  const { t, locale } = useLocale()
-  const { login } = useAuth()
-  const navigate = useNavigate()
-  const [params] = useSearchParams()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
+// Why the last sign-in came back here (?error= from the API's VNLF ID callback).
+const ERRORS = {
+  vnlf: ['Chưa đăng nhập được. Bạn bấm nút bên dưới thử lại nhé.', 'Sign-in did not finish. Please press the button below again.'],
+  email_unproven: [
+    'Email này đã có một tài khoản khác trên trang ứng dụng mà chưa được xác nhận, nên bọn mình chưa tự gộp hai tài khoản. Bạn đăng nhập bằng đúng email và mật khẩu cũ của trang ứng dụng, hoặc nhắn bọn mình để gộp giúp.',
+    'This email already has another, unconfirmed account on the apps site, so the two were not joined. Sign in with the old apps site email and password, or contact us to join them.',
+  ],
+  vnlf_conflict: [
+    'Tài khoản trang ứng dụng này đã gắn với một tài khoản VNLF khác. Bạn nhắn bọn mình để gộp giúp nhé.',
+    'This apps site account is already joined to another VNLF account. Contact us to sort it out.',
+  ],
+}
 
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    if (!email || !password) {
-      setError(t('email') + ' & ' + t('password') + ' required')
-      return
-    }
-    setLoading(true)
-    setError('')
-    try {
-      const data = await api.login(email, password)
-      login(data.user, data.token)
-      navigate(safeNext(params.get('next')))
-    } catch (err) {
-      setError(err.error || 'Login failed')
-    } finally {
-      setLoading(false)
-    }
-  }
-
+// Sign-in and registration pages share this card; both go to VNLF ID.
+export function VnlfCard({ title, children, button, href, error }) {
   return (
     <div className="auth-page">
       <div className="auth-card card">
         <div className="auth-header">
           <img src="/vnlf-logo.png" alt="VNLF" className="auth-logo" style={{ width: 48, height: 48 }} />
-          <h1>{t('login')}</h1>
-          <p className="text-muted">{t('appName')}</p>
+          <h1>{title}</h1>
         </div>
-
-        <form onSubmit={handleSubmit} className="auth-form">
+        <div className="auth-form">
           {error && <div className="auth-error">{error}</div>}
-
-          <div className="input-group">
-            <label>{t('email')}</label>
-            <input type="email" className="input" value={email} onChange={e => setEmail(e.target.value)} placeholder="user@example.com" />
-          </div>
-
-          <div className="input-group">
-            <label>{t('password')}</label>
-            <input type="password" className="input" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" />
-          </div>
-
-          <button type="submit" className="btn btn-primary auth-submit" disabled={loading}>
-            {loading ? t('loading') : t('login')}
-          </button>
-
-          <p className="auth-switch" style={{ marginBottom: '0.25rem' }}>
-            <Link to="/forgot-password">{locale === 'vi' ? 'Quên mật khẩu?' : 'Forgot password?'}</Link>
-          </p>
-
-          <p className="auth-switch">
-            {t('noAccount')} <Link to="/register">{t('registerNow')}</Link>
-          </p>
-        </form>
+          {children}
+          <a href={href} className="btn btn-primary auth-submit">{button}</a>
+        </div>
       </div>
     </div>
+  )
+}
+
+export default function Login() {
+  const { locale } = useLocale()
+  const [params] = useSearchParams()
+  const next = safeNext(params.get('next'))
+  const error = ERRORS[params.get('error')]
+  return (
+    <VnlfCard
+      title={tr(locale, 'Đăng nhập', 'Sign in')}
+      button={tr(locale, 'Đăng nhập bằng tài khoản VNLF', 'Sign in with your VNLF account')}
+      href={vnlfStartUrl(next)}
+      error={error && tr(locale, error[0], error[1])}
+    >
+      <p className="text-muted">
+        {tr(
+          locale,
+          'Trang ứng dụng giờ dùng tài khoản VNLF, cũng là tài khoản đăng nhập App Center trên CaramOS. Tài khoản cũ của trang ứng dụng vẫn dùng được, với đúng email và mật khẩu cũ.',
+          'The apps site now uses your VNLF account, the same one the CaramOS App Center signs in with. Old apps site accounts still work with the same email and password.',
+        )}
+      </p>
+      <p className="text-muted">
+        {tr(locale, 'Chưa có tài khoản? ', 'No account yet? ')}
+        <a href={vnlfStartUrl(next, 'register')}>{tr(locale, 'Tạo tài khoản VNLF', 'Create a VNLF account')}</a>
+      </p>
+    </VnlfCard>
   )
 }

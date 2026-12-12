@@ -112,3 +112,14 @@ test('tokenKind tells the site\'s own tokens from VNLF ID tokens by their header
   assert.equal(tokenKind(head({ alg: 'ES256', typ: 'at+jwt', kid: 'k1' })), 'vnlf')
   for (const bad of ['', 'abc', 'a.b', head({ alg: 'none' }), head({ alg: 'RS256' }), '%%%.e30.x']) assert.equal(tokenKind(bad), null)
 })
+
+test('the register screen of VNLF ID comes back to the same authorize request', async () => {
+  const { authorizeUrl, registerUrl } = await import('./vnlfId.ts')
+  const opts = { issuer: ISSUER, clientId: 'apps-site', apiUrl: 'https://apps-api.example', state: 'st', nonce: 'no', challenge: 'ch' }
+  const url = new URL(registerUrl(opts))
+  assert.equal(url.origin + url.pathname, 'https://id.test/register')
+  assert.equal(url.searchParams.get('lang'), 'vi')
+  const back = url.searchParams.get('return_to')!
+  assert.ok(back.startsWith('/authorize?'))
+  assert.equal(ISSUER + back, authorizeUrl(opts))
+})

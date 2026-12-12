@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useLocale } from '../i18n/useLocale.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
-import { api } from '../lib/api'
+import { api, VNLF_ID } from '../lib/api'
 import { IconUser, IconShield } from '../components/icons'
 import StarRating from '../components/app/StarRating'
 import './Profile.css'
@@ -50,6 +50,11 @@ export default function Profile() {
           <div className="profile-info">
             <h1>{user.display_name}</h1>
             <p className="text-muted">{user.email}</p>
+            <p>
+              <a href={`${VNLF_ID}/account?lang=${locale === 'vi' ? 'vi' : 'en'}`}>
+                {locale === 'vi' ? 'Quản lý tài khoản VNLF (mật khẩu, email, đăng nhập Google/Discord)' : 'Manage your VNLF account (password, email, Google/Discord sign-in)'}
+              </a>
+            </p>
             <div className="profile-badges">
               {user.role === 'admin' && (
                 <span className="badge badge-verified"><IconShield style={{ width: 14, height: 14 }} /> Admin</span>

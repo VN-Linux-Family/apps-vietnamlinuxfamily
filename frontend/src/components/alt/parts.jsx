@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useLocale } from '../../i18n/useLocale.jsx'
 import { useAuth } from '../../hooks/useAuth.jsx'
-import { api } from '../../lib/api'
+import { api, VNLF_ID } from '../../lib/api'
 import { loginPath, tr } from '../../lib/alt'
 import { IconSearch, IconThumbsUp, IconPlus } from '../icons'
 import './alt.css'
@@ -47,7 +47,6 @@ export function ContributeNotice({ action }) {
   const { locale } = useLocale()
   const { isLoggedIn } = useContributor()
   const location = useLocation()
-  const [sent, setSent] = useState('')
   if (!isLoggedIn) {
     return (
       <p className="alt-notice">
@@ -57,26 +56,13 @@ export function ContributeNotice({ action }) {
       </p>
     )
   }
-  const resend = async () => {
-    setSent('sending')
-    try {
-      const res = await api.resendVerification(locale)
-      setSent(res.email_verified ? 'verified' : 'sent')
-    } catch (err) {
-      setSent(err.code === 'too_soon' ? 'too_soon' : 'error')
-    }
-  }
+  // Email confirmation happens at VNLF ID; the site learns about it at the next sign-in.
   return (
     <p className="alt-notice">
-      {tr(locale, `Xác nhận email để ${action}. `, `Verify your email to ${action}. `)}
-      {sent === 'sent' && tr(locale, 'Đã gửi thư, bạn mở link trong thư nhé.', 'Email sent: open the link in it.')}
-      {sent === 'verified' && tr(locale, 'Email đã xác nhận. Đăng nhập lại để dùng.', 'Already verified. Sign in again to use it.')}
-      {sent === 'too_soon' && tr(locale, 'Vừa gửi rồi, đợi vài phút rồi thử lại.', 'Just sent one; try again in a few minutes.')}
-      {sent === 'error' && tr(locale, 'Chưa gửi được, thử lại sau.', 'Could not send; try again later.')}
-      {(sent === '' || sent === 'error') && (
-        <button type="button" className="alt-link-btn" onClick={resend}>{tr(locale, 'Gửi lại thư xác nhận', 'Send the email again')}</button>
-      )}
-      {sent === 'sending' && tr(locale, 'Đang gửi...', 'Sending...')}
+      {tr(locale, `Xác nhận email để ${action}: mở `, `Verify your email to ${action}: open `)}
+      <a href={`${VNLF_ID}/account?lang=${locale === 'vi' ? 'vi' : 'en'}`}>{tr(locale, 'trang tài khoản VNLF', 'your VNLF account')}</a>
+      {tr(locale, ', bấm gửi lại thư xác nhận, mở link trong thư, rồi ', ', send the confirmation email again, open its link, then ')}
+      <Link to={loginPath(location.pathname + location.search)}>{tr(locale, 'đăng nhập lại', 'sign in again')}</Link>.
     </p>
   )
 }

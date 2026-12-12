@@ -89,6 +89,14 @@ export function authorizeUrl(o: { issuer: string; clientId: string; apiUrl: stri
   return `${o.issuer}/authorize?${params}`
 }
 
+// For "Đăng ký": VNLF ID's register page, which signs the new account in and goes on to the same
+// authorize request.
+export function registerUrl(o: Parameters<typeof authorizeUrl>[0]): string {
+  const authorize = new URL(authorizeUrl(o))
+  const params = new URLSearchParams({ return_to: authorize.pathname + authorize.search, lang: 'vi' })
+  return `${o.issuer}/register?${params}`
+}
+
 export function callbackUrl(apiUrl: string): string {
   return `${apiUrl}/api/auth/vnlf/callback`
 }
