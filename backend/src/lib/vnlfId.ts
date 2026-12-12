@@ -73,3 +73,28 @@ export async function pkcePair(): Promise<{ verifier: string; challenge: string 
   const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
   return { verifier, challenge }
 }
+
+export function authorizeUrl(o: { issuer: string; clientId: string; apiUrl: string; state: string; nonce: string; challenge: string }): string {
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id: o.clientId,
+    redirect_uri: callbackUrl(o.apiUrl),
+    scope: 'openid email profile',
+    state: o.state,
+    nonce: o.nonce,
+    code_challenge: o.challenge,
+    code_challenge_method: 'S256',
+    ui_locales: 'vi',
+  })
+  return `${o.issuer}/authorize?${params}`
+}
+
+export function callbackUrl(apiUrl: string): string {
+  return `${apiUrl}/api/auth/vnlf/callback`
+}
+
+// Where to go after sign-in: a path on this site only (same rule as the frontend's safeNext).
+export function safeNext(next: string | undefined | null): string {
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\') || /[\u0000-\u001f]/.test(next)) return '/'
+  return next.slice(0, 1024)
+}

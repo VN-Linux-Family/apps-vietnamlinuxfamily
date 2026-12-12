@@ -80,3 +80,27 @@ test('a key set that cannot be fetched gives null, not a throw', async () => {
   }
   assert.equal(await verifyVnlfToken(token, { issuer: ISSUER, audience: 'caramos-app-center', typ: 'at+jwt', jwks: down }), null)
 })
+
+test('the authorize URL asks for a code with PKCE, state and nonce, back to the API callback', async () => {
+  const { authorizeUrl } = await import('./vnlfId.ts')
+  const url = new URL(authorizeUrl({ issuer: ISSUER, clientId: 'apps-site', apiUrl: 'https://apps-api.example', state: 'st', nonce: 'no', challenge: 'ch' }))
+  assert.equal(url.origin + url.pathname, 'https://id.test/authorize')
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    response_type: 'code',
+    client_id: 'apps-site',
+    redirect_uri: 'https://apps-api.example/api/auth/vnlf/callback',
+    scope: 'openid email profile',
+    state: 'st',
+    nonce: 'no',
+    code_challenge: 'ch',
+    code_challenge_method: 'S256',
+    ui_locales: 'vi',
+  })
+})
+
+test('next stays a path on this site', async () => {
+  const { safeNext } = await import('./vnlfId.ts')
+  assert.equal(safeNext('/app/zalo'), '/app/zalo')
+  assert.equal(safeNext('/community-help?id=3'), '/community-help?id=3')
+  for (const bad of ['//evil.example', '/\\evil.example', 'https://evil.example', 'app', '', undefined, '/\nx']) assert.equal(safeNext(bad), '/')
+})

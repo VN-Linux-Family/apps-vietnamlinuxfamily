@@ -2,6 +2,12 @@
 	"name": "vnlf-app-explorer-api",
 	"main": "src/index.ts",
 	"compatibility_date": "2025-02-20",
+	"vars": {
+		"VNLF_ISSUER": "https://id.vietnamlinuxfamily.net",
+		"VNLF_CLIENT_ID": "apps-site",
+		"SITE_URL": "https://apps.vietnamlinuxfamily.net",
+		"API_URL": "https://apps-api.vietnamlinuxfamily.net"
+	},
 	"d1_databases": [
 		{
 			"binding": "DB",
