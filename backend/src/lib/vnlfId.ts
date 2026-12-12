@@ -79,7 +79,13 @@ export async function pkcePair(): Promise<{ verifier: string; challenge: string 
   return { verifier, challenge }
 }
 
-export function authorizeUrl(o: { issuer: string; clientId: string; apiUrl: string; state: string; nonce: string; challenge: string }): string {
+// What a sign-in link may ask VNLF ID for, besides signing in: its "create an account" screen, or one provider
+// straight away. VNLF ID drops both for a browser that is already signed in there and answers at once.
+export const SCREENS = ['register'] as const
+export const PROVIDERS = ['google', 'discord'] as const
+export type Hints = { screen?: (typeof SCREENS)[number]; provider?: (typeof PROVIDERS)[number] }
+
+export function authorizeUrl(o: { issuer: string; clientId: string; apiUrl: string; state: string; nonce: string; challenge: string } & Hints): string {
   const params = new URLSearchParams({
     response_type: 'code',
     client_id: o.clientId,
@@ -91,15 +97,19 @@ export function authorizeUrl(o: { issuer: string; clientId: string; apiUrl: stri
     code_challenge_method: 'S256',
     ui_locales: 'vi',
   })
+  if (o.screen) params.set('screen', o.screen)
+  if (o.provider) params.set('provider', o.provider)
   return `${o.issuer}/authorize?${params}`
 }
 
-// For "Đăng ký": VNLF ID's register page, which signs the new account in and goes on to the same
-// authorize request.
-export function registerUrl(o: Parameters<typeof authorizeUrl>[0]): string {
-  const authorize = new URL(authorizeUrl(o))
-  const params = new URLSearchParams({ return_to: authorize.pathname + authorize.search, lang: 'vi' })
-  return `${o.issuer}/register?${params}`
+// The hints from a sign-in link's query (?screen=, ?provider=): only the values VNLF ID knows pass.
+export function hintsFrom(screen: string | undefined, provider: string | undefined): Hints {
+  const hints: Hints = {}
+  const s = SCREENS.find((known) => known === screen)
+  if (s) hints.screen = s
+  const p = PROVIDERS.find((known) => known === provider)
+  if (p) hints.provider = p
+  return hints
 }
 
 export function callbackUrl(apiUrl: string): string {
