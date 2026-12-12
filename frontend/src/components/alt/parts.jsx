@@ -1,10 +1,11 @@
 // Small pieces shared by the alternatives and community help pages.
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useLocale } from '../../i18n/useLocale.jsx'
 import { useAuth } from '../../hooks/useAuth.jsx'
-import { api, VNLF_ID, vnlfStartUrl } from '../../lib/api'
-import { loginPath, tr } from '../../lib/alt'
+import { api, signIn, VNLF_ID } from '../../lib/api'
+import { tr } from '../../lib/alt'
+import { SignInLink } from '../SignIn'
 import { IconSearch, IconThumbsUp, IconPlus } from '../icons'
 import './alt.css'
 
@@ -46,13 +47,12 @@ export function useContributor() {
 export function ContributeNotice({ action }) {
   const { locale } = useLocale()
   const { isLoggedIn } = useContributor()
-  const location = useLocation()
   if (!isLoggedIn) {
     return (
       <p className="alt-notice">
-        <Link to={loginPath(location.pathname + location.search)}>{tr(locale, 'Đăng nhập', 'Sign in')}</Link>
+        <SignInLink>{tr(locale, 'Đăng nhập', 'Sign in')}</SignInLink>
         {tr(locale, ` để ${action}. Chưa có tài khoản? `, ` to ${action}. No account yet? `)}
-        <Link to="/register">{tr(locale, 'Đăng ký', 'Sign up')}</Link>.
+        <SignInLink screen="register">{tr(locale, 'Đăng ký', 'Sign up')}</SignInLink>.
       </p>
     )
   }
@@ -62,7 +62,7 @@ export function ContributeNotice({ action }) {
       {tr(locale, `Xác nhận email để ${action}: mở `, `Verify your email to ${action}: open `)}
       <a href={`${VNLF_ID}/account?lang=${locale === 'vi' ? 'vi' : 'en'}`}>{tr(locale, 'trang tài khoản VNLF', 'your VNLF account')}</a>
       {tr(locale, ', bấm gửi lại thư xác nhận, mở link trong thư, rồi ', ', send the confirmation email again, open its link, then ')}
-      <a href={vnlfStartUrl(location.pathname + location.search)}>{tr(locale, 'đăng nhập lại', 'sign in again')}</a>.
+      <SignInLink>{tr(locale, 'đăng nhập lại', 'sign in again')}</SignInLink>.
     </p>
   )
 }
@@ -70,11 +70,13 @@ export function ContributeNotice({ action }) {
 // "Replaces it" / "Does not" with counts. Pressing the chosen one again takes the vote back.
 export function VoteButtons({ alt, slug, onVoted }) {
   const { locale } = useLocale()
-  const { canContribute } = useContributor()
+  const { isLoggedIn, canContribute } = useContributor()
   const [busy, setBusy] = useState(false)
   const [needs, setNeeds] = useState(false)
 
   const cast = async (value) => {
+    // Signed out: straight to VNLF ID. Signed in without a confirmed email: say how to confirm it.
+    if (!isLoggedIn) { signIn(); return }
     if (!canContribute) { setNeeds(true); return }
     const vote = alt.my_vote === value ? 0 : value
     setBusy(true)
@@ -82,7 +84,8 @@ export function VoteButtons({ alt, slug, onVoted }) {
       const res = await api.vote(slug, alt.id, vote)
       onVoted({ ...alt, my_vote: res.my_vote, up_count: res.up_count, down_count: res.down_count })
     } catch (err) {
-      if (err.code === 'email_unverified' || err.status === 401) setNeeds(true)
+      // A 401 never gets here: api.js has already sent the visitor to sign in again.
+      if (err.code === 'email_unverified') setNeeds(true)
     } finally {
       setBusy(false)
     }

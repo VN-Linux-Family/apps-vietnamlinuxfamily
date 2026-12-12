@@ -40,7 +40,15 @@ yarn install
 
 # Start dev server (http://localhost:5173)
 yarn dev
+
+# Sign-in helpers (node --test, no browser)
+yarn test
 ```
+
+Every button or link that needs an account goes straight to VNLF ID (`signIn()` / `signInHref()` and
+`<SignInLink>` / `<SignInNow>` in `src/components/SignIn.jsx`), and comes back to the page it was
+pressed on. `/login` and `/register` go straight on too; `/login` only stays to show why the last
+sign-in came back (`?error=`). A 401 from the API forgets the site token and signs in again.
 
 ### Environment Variables
 

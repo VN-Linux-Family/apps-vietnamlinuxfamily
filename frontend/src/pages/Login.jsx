@@ -1,8 +1,9 @@
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { useLocale } from '../i18n/useLocale.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
-import { VNLF_ID, vnlfStartUrl } from '../lib/api'
-import { safeNext, tr } from '../lib/alt'
+import { VNLF_ID, signInHref } from '../lib/api'
+import { loginStep, safeNext, tr } from '../lib/alt'
+import { SignInNow } from '../components/SignIn'
 import './Auth.css'
 
 // Why the last sign-in came back here (?error= from the API's VNLF ID callback).
@@ -22,7 +23,7 @@ const ERRORS = {
   ],
 }
 
-// Sign-in and registration pages share this card; both go to VNLF ID.
+// The card for /login with a message, and for the pages old account emails link to; its button goes to VNLF ID.
 export function VnlfCard({ title, children, button, href, error, footer }) {
   return (
     <div className="auth-page">
@@ -49,14 +50,17 @@ export default function Login() {
   const next = safeNext(params.get('next'))
   const code = params.get('error')
   const error = ERRORS[code]
+  const step = loginStep({ isLoggedIn, code, known: !!error })
   // Already signed in (for example Back from VNLF ID into an old callback): go on.
-  // A plain 'vnlf' error while signed in is that old callback; other errors are worth reading.
-  if (isLoggedIn && (!error || code === 'vnlf')) return <Navigate to={next} replace />
+  if (step === 'next') return <Navigate to={next} replace />
+  // Nothing to say: straight on to VNLF ID, no page in between.
+  if (step === 'sign-in') return <SignInNow next={next} />
+  // The last sign-in came back with a reason: show it, and "Thử lại" signs in again.
   return (
     <VnlfCard
       title={tr(locale, 'Đăng nhập', 'Sign in')}
-      button={tr(locale, 'Đăng nhập bằng tài khoản VNLF', 'Sign in with your VNLF account')}
-      href={vnlfStartUrl(next)}
+      button={tr(locale, 'Thử lại', 'Try again')}
+      href={signInHref(next)}
       error={
         error && (
           <>
@@ -73,7 +77,7 @@ export default function Login() {
       footer={
         <p className="auth-switch">
           {tr(locale, 'Chưa có tài khoản? ', 'No account yet? ')}
-          <a href={vnlfStartUrl(next, 'register')}>{tr(locale, 'Tạo tài khoản VNLF', 'Create a VNLF account')}</a>
+          <a href={signInHref(next, { screen: 'register' })} rel="nofollow">{tr(locale, 'Tạo tài khoản VNLF', 'Create a VNLF account')}</a>
         </p>
       }
     >

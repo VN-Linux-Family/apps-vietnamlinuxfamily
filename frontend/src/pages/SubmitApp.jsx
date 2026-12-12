@@ -6,6 +6,7 @@ import { api } from '../lib/api'
 import { isValidFlatpakId, normalizeFlatpakId } from '../lib/install'
 import { categories as localCategories, allTags } from '../data/apps'
 import { IconPlus, IconX, IconCheck, IconArrowLeft, IconChevronRight } from '../components/icons'
+import { SignInNow } from '../components/SignIn'
 import './SubmitApp.css'
 
 const STEPS = ['info', 'media', 'tags', 'preview']
@@ -168,18 +169,8 @@ export default function SubmitApp() {
     ? allTags.filter(t => t.name.includes(tagInput.toLowerCase())).slice(0, 5)
     : []
 
-  if (!isLoggedIn) {
-    return (
-      <div className="submit-app">
-        <div className="container">
-          <div className="submit-login-prompt">
-            <h2>{t('loginToReview')}</h2>
-            <button className="btn btn-primary" onClick={() => navigate('/login')}>{t('login')}</button>
-          </div>
-        </div>
-      </div>
-    )
-  }
+  // Needs an account: straight to VNLF ID, back here.
+  if (!isLoggedIn) return <SignInNow />
 
   const cat = categories.find(c => c.id === Number(form.categoryId))
 

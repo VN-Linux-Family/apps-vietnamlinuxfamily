@@ -1,20 +1,14 @@
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { useLocale } from '../i18n/useLocale.jsx'
-import { VNLF_ID, vnlfStartUrl } from '../lib/api'
+import { useAuth } from '../hooks/useAuth.jsx'
+import { VNLF_ID } from '../lib/api'
 import { safeNext, tr } from '../lib/alt'
+import { SignInNow } from '../components/SignIn'
 import { VnlfCard } from './Login'
 
 // Registration, passwords and email confirmation moved to VNLF ID. These pages (and the links in old
-// emails) point there.
+// emails) point there; /register goes straight on to VNLF ID's account creation.
 const PAGES = {
-  register: {
-    title: ['Đăng ký', 'Sign up'],
-    text: [
-      'Tài khoản giờ tạo ở VNLF ID. Một tài khoản dùng cho trang ứng dụng và App Center trên CaramOS.',
-      'Accounts are made at VNLF ID now: one account for the apps site and the CaramOS App Center.',
-    ],
-    button: ['Tạo tài khoản VNLF', 'Create a VNLF account'],
-  },
   forgot: {
     title: ['Quên mật khẩu', 'Forgot password'],
     text: [
@@ -37,10 +31,15 @@ const PAGES = {
 
 export default function MovedToVnlf({ page }) {
   const { locale } = useLocale()
+  const { isLoggedIn } = useAuth()
   const [params] = useSearchParams()
+  if (page === 'register') {
+    const next = safeNext(params.get('next'))
+    return isLoggedIn ? <Navigate to={next} replace /> : <SignInNow next={next} screen="register" />
+  }
   const p = PAGES[page]
   const lang = locale === 'vi' ? 'vi' : 'en'
-  const href = p.path ? `${VNLF_ID}${p.path}?lang=${lang}` : vnlfStartUrl(safeNext(params.get('next')), 'register')
+  const href = `${VNLF_ID}${p.path}?lang=${lang}`
   return (
     <VnlfCard title={tr(locale, ...p.title)} button={tr(locale, ...p.button)} href={href}>
       <p className="text-muted">{tr(locale, ...p.text)}</p>
