@@ -2,9 +2,25 @@ import { createContext, useContext, useState, useCallback } from 'react'
 
 const AuthContext = createContext()
 
+function expired(token) {
+  if (!token) return false
+  try {
+    const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const { exp } = JSON.parse(atob(part))
+    return typeof exp === 'number' && exp * 1000 <= Date.now()
+  } catch {
+    return true
+  }
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     if (typeof window !== 'undefined') {
+      // A site token lasts 7 days: past that, the visitor is signed out here too, so /login shows its button.
+      if (expired(localStorage.getItem('vnlf-token'))) {
+        localStorage.removeItem('vnlf-user')
+        localStorage.removeItem('vnlf-token')
+      }
       const saved = localStorage.getItem('vnlf-user')
       return saved ? JSON.parse(saved) : null
     }

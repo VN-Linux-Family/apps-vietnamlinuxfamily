@@ -3,6 +3,38 @@
 const API_BASE = import.meta.env.VITE_API_URL ||
   (window.location.hostname === 'localhost' ? 'http://localhost:8787/api' : 'https://apps-api.vietnamlinuxfamily.net/api')
 
+// VNLF ID: the one account for the VNLF sites and the CaramOS App Center. Sign-in starts at the API, which
+// sends the browser to VNLF ID and back to /login/done with this site's token in the URL fragment.
+export const VNLF_ID = import.meta.env.VITE_VNLF_ISSUER || 'https://id.vietnamlinuxfamily.net'
+
+// A random value kept in this tab until a sign-in finishes; /login/done only takes a token that brings it
+// back, so a link with someone else's token cannot sign this browser in.
+function binding() {
+  const kept = sessionStorage.getItem('vnlf-h')
+  if (kept) return kept
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  const h = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  sessionStorage.setItem('vnlf-h', h)
+  return h
+}
+
+export function vnlfStartUrl(next, screen) {
+  const params = new URLSearchParams({ next: next || '/', h: binding() })
+  if (screen) params.set('screen', screen)
+  return `${API_BASE}/auth/vnlf/start?${params}`
+}
+
+// Signing out of the site also ends the VNLF ID session in this browser (a shared or lab computer).
+export function vnlfLogoutUrl() {
+  const params = new URLSearchParams({ client_id: 'apps-site', post_logout_redirect_uri: `${window.location.origin}/` })
+  return `${VNLF_ID}/logout?${params}`
+}
+
+export function getMeWith(token) {
+  return fetch(`${API_BASE}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+    .then(res => (res.ok ? res.json() : Promise.reject({ status: res.status })))
+}
+
 function getToken() {
   return localStorage.getItem('vnlf-token')
 }
@@ -32,21 +64,6 @@ async function request(path, options = {}) {
 // --- Auth ---
 export const api = {
   // Auth
-  login: (email, password) =>
-    request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
-
-  register: (email, password, display_name, locale = 'vi') =>
-    request('/auth/register', { method: 'POST', body: JSON.stringify({ email, password, display_name, locale }) }),
-
-  verifyEmail: (token) =>
-    request('/auth/verify-email', { method: 'POST', body: JSON.stringify({ token }) }),
-
-  forgotPassword: (email, locale = 'vi') =>
-    request('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email, locale }) }),
-
-  resetPassword: (token, password) =>
-    request('/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, password }) }),
-
   getMe: () => request('/auth/me'),
 
   // Categories
@@ -103,9 +120,6 @@ export const api = {
 
   deleteMedia: (mediaId) =>
     request(`/upload/${mediaId}`, { method: 'DELETE' }),
-
-  resendVerification: (locale = 'vi') =>
-    request('/auth/resend-verification', { method: 'POST', body: JSON.stringify({ locale }) }),
 
   // Alternatives
   getSoftwareList: () => request('/alternatives'),

@@ -6,6 +6,7 @@ import type { Env } from './types'
 import { writeIndex } from './lib/dump'
 
 import authRoutes from './routes/auth'
+import vnlfAuthRoutes from './routes/vnlfAuth'
 import appsRoutes from './routes/apps'
 import reviewsRoutes from './routes/reviews'
 import uploadRoutes from './routes/upload'
@@ -35,6 +36,7 @@ app.get('/', (c) => c.json({
 }))
 
 // Mount routes
+app.route('/api/auth/vnlf', vnlfAuthRoutes)
 app.route('/api/auth', authRoutes)
 app.route('/api/apps', appsRoutes)
 app.route('/api', reviewsRoutes)        // /api/apps/:id/reviews, /api/reviews/:id/...

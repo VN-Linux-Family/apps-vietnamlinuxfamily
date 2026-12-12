@@ -5,16 +5,14 @@ import Browse from './pages/Browse'
 import AppDetail from './pages/AppDetail'
 import SubmitApp from './pages/SubmitApp'
 import Login from './pages/Login'
-import Register from './pages/Register'
-import ForgotPassword from './pages/ForgotPassword'
-import ResetPassword from './pages/ResetPassword'
+import LoginDone from './pages/LoginDone'
+import MovedToVnlf from './pages/MovedToVnlf'
 import Profile from './pages/Profile'
 import Alternatives from './pages/Alternatives'
 import SoftwareDetail from './pages/SoftwareDetail'
 import ProposeSoftware from './pages/ProposeSoftware'
 import CommunityHelp, { HelpRequest } from './pages/CommunityHelp'
 import Moderation from './pages/Moderation'
-import VerifyEmail from './pages/VerifyEmail'
 
 export default function App() {
   return (
@@ -27,14 +25,15 @@ export default function App() {
         <Route path="/community-help" element={<CommunityHelp />} />
         <Route path="/community-help/:id" element={<HelpRequest />} />
         <Route path="/moderation" element={<Moderation />} />
-        <Route path="/verify" element={<VerifyEmail />} />
+        <Route path="/verify" element={<MovedToVnlf page="account" />} />
         <Route path="/browse" element={<Browse />} />
         <Route path="/app/:slug" element={<AppDetail />} />
         <Route path="/submit" element={<SubmitApp />} />
         <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/login/done" element={<LoginDone />} />
+        <Route path="/register" element={<MovedToVnlf page="register" />} />
+        <Route path="/forgot-password" element={<MovedToVnlf page="forgot" />} />
+        <Route path="/reset-password" element={<MovedToVnlf page="account" />} />
         <Route path="/profile" element={<Profile />} />
       </Routes>
     </Layout>

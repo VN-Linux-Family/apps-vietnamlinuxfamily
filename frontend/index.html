@@ -37,6 +37,15 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
 
+  <!-- Back from VNLF ID (/login/done#token=…): move the fragment out of the address bar before anything
+       else runs, so the site token never reaches the analytics tag or the history. -->
+  <script>
+    if (location.pathname === '/login/done' && location.hash.length > 1) {
+      sessionStorage.setItem('vnlf-done', location.hash.slice(1))
+      history.replaceState(history.state, '', location.pathname)
+    }
+  </script>
+
   <!-- Google tag (gtag.js) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-SL2M69TXQY"></script>
   <script>

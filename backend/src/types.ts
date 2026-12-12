@@ -6,6 +6,12 @@ export interface Env {
   JWT_SECRET: string
   RESEND_API_KEY: string
   R2_PUBLIC_URL: string // e.g. https://media-apps.vietnamlinuxfamily.net
+  // VNLF ID sign-in (wrangler.json vars; the secret through `wrangler secret`).
+  VNLF_ISSUER: string // https://id.vietnamlinuxfamily.net
+  VNLF_CLIENT_ID: string // apps-site
+  VNLF_CLIENT_SECRET: string
+  SITE_URL: string // https://apps.vietnamlinuxfamily.net
+  API_URL: string // https://apps-api.vietnamlinuxfamily.net
 }
 
 // JWT payload
@@ -14,6 +20,7 @@ export interface JWTPayload {
   email: string
   role: string
   display_name: string
+  tv?: number // users.token_version when the site token was made
   iat: number
   exp: number
 }
@@ -32,6 +39,8 @@ export interface User {
   reset_token_expires: string | null
   created_at: string
   updated_at: string
+  vnlf_sub: string | null
+  token_version: number
 }
 
 // App from DB
