@@ -3,18 +3,20 @@
 // backup sees it. Signed-in members with a verified email; the newest 10 are kept. An automatic backup ("Tự động sao
 // lưu") replaces the same computer's previous automatic one.
 import { Hono } from 'hono'
-import { requireAuth, requireVerified } from '../middleware/auth'
-import { countToday, newId } from '../lib/http'
-import { BACKUPS_PER_DAY, KEEP_BACKUPS, checkBackup } from '../lib/backups'
+import { requireAuth, requireVerified } from '../middleware/auth.ts'
+import { countToday, newId } from '../lib/http.ts'
+import { BACKUPS_PER_DAY, KEEP_BACKUPS, checkBackup } from '../lib/backups.ts'
 import type { Env } from '../types'
 
 const backups = new Hono<{ Bindings: Env }>()
 backups.use('*', requireAuth, requireVerified)
 
 type Row = Record<string, any>
-const META = 'id, label, edition, caramos, app_count, auto, created_at'
+// device: the hash of the computer that saved it (the App Center's, never the machine id), '' when an App Center
+// before 1.4 saved it: the App Center tells the backups of the computer it runs on by it (owner check 13/12).
+const META = 'id, label, edition, caramos, app_count, auto, device, created_at'
 const meta = (r: Row) => ({ id: r.id, label: r.label, edition: r.edition, caramos: r.caramos, app_count: r.app_count,
-  auto: r.auto === 1, created_at: r.created_at })
+  auto: r.auto === 1, device: r.device ?? '', created_at: r.created_at })
 
 backups.get('/', async (c) => {
   const rows = await c.env.DB.prepare(`SELECT ${META} FROM app_backups WHERE user_id = ?

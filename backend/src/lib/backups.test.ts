@@ -28,10 +28,15 @@ test('an automatic backup needs the computer\'s hash', () => {
   const device = '0123456789abcdef0123456789abcdef'
   const auto = checkBackup({ content: list(), auto: true, device })
   assert.deepEqual([auto?.auto, auto?.device], [true, device])
-  for (const body of [{ auto: true }, { auto: true, device: 'ABC' }, { auto: true, device: device + '0' },
-    { auto: 'yes', device }, { device }]) {
+  for (const body of [{ auto: true }, { auto: true, device: 'ABC' }, { auto: true, device: device + '0' }]) {
     const checked = checkBackup({ content: list(), ...body })
     assert.deepEqual([checked?.auto, checked?.device], [false, ''], JSON.stringify(body))
+  }
+  // A manual backup keeps the computer's hash too, so the App Center can tell its own computer's backups
+  // (owner check 13/12); it replaces nothing.
+  for (const body of [{ auto: 'yes', device }, { device }]) {
+    const checked = checkBackup({ content: list(), ...body })
+    assert.deepEqual([checked?.auto, checked?.device], [false, device], JSON.stringify(body))
   }
 })
 

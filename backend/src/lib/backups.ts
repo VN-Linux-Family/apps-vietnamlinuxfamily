@@ -36,8 +36,9 @@ export interface CheckedBackup {
   content: BackupContent
   appCount: number
   json: string
-  // An automatic backup of one computer (device: the App Center's hash of its machine id): it replaces the
-  // computer's previous automatic backup. A manual one has auto false and device ''.
+  // device: the App Center's hash of the machine id of the computer that saved it ('' when not sent). An automatic
+  // backup (auto, which needs the hash) replaces the computer's previous automatic backup; a manual one replaces
+  // nothing.
   auto: boolean
   device: string
 }
@@ -81,6 +82,7 @@ export function checkBackup(body: unknown): CheckedBackup | null {
   const appCount = Number.isInteger(sent) && (sent as number) >= 1 && (sent as number) <= items ? sent as number : items
   const json = JSON.stringify(content)
   if (new TextEncoder().encode(json).length > MAX_BACKUP_BYTES) return null
-  const auto = body.auto === true && typeof body.device === 'string' && DEVICE.test(body.device)
-  return { label: cleanText(body.label, LABEL_MAX), content, appCount, json, auto, device: auto ? body.device as string : '' }
+  const device = typeof body.device === 'string' && DEVICE.test(body.device) ? body.device : ''
+  const auto = body.auto === true && device !== ''
+  return { label: cleanText(body.label, LABEL_MAX), content, appCount, json, auto, device }
 }
