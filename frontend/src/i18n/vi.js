@@ -78,6 +78,7 @@ const vi = {
   reply: 'Trả lời',
   replyPlaceholder: 'Viết phản hồi...',
   submitReply: 'Gửi',
+  replyTooMany: 'Bạn đã trả lời nhiều quá trong một lúc. Đợi một lát rồi gửi lại nhé.',
   helpful: 'Hữu ích',
   flag: 'Báo cáo',
   noReviews: 'Chưa có đánh giá nào',
