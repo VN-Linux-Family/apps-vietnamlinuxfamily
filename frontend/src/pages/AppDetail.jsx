@@ -312,7 +312,9 @@ export default function AppDetail() {
                           const data = await api.getApp(slug)
                           setReviews(data.reviews || [])
                           setShowReplyFor(null)
-                        } catch { }
+                        } catch (err) {
+                          if (err?.status === 429) alert(t('replyTooMany'))
+                        }
                       }}>{t('submitReply')}</button>
                     </div>
                   )}

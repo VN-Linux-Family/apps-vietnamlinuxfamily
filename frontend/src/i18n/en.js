@@ -78,6 +78,7 @@ const en = {
   reply: 'Reply',
   replyPlaceholder: 'Write a reply...',
   submitReply: 'Submit',
+  replyTooMany: 'You have replied a lot in a short time. Wait a while and send it again.',
   helpful: 'Helpful',
   flag: 'Report',
   noReviews: 'No reviews yet',

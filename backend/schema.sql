@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS review_replies (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_replies_review ON review_replies(review_id);
+CREATE INDEX IF NOT EXISTS idx_replies_user ON review_replies(user_id, created_at); -- the limit on replies; migrations/0012
 
 -- Review Helpful (track who voted)
 CREATE TABLE IF NOT EXISTS review_helpful (

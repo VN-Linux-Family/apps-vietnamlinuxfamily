@@ -6,7 +6,8 @@
 //          member's own review of the app wherever it is in the list (the CaramOS App Center's "Sửa đánh giá").
 //   POST   /api/apps/:id/reviews       { rating, title?, content }   one review per member and app (409 after that)
 //   PUT    /api/reviews/:id            { rating, title?, content }   the member's own review, changed
-//   POST   /api/reviews/:id/reply      { content }
+//   POST   /api/reviews/:id/reply      { content }   at most REPLIES_PER_HOUR an hour and REPLIES_PER_DAY a day per
+//                                       member (429 rate_limited); admins and moderators have no limit
 //   POST   /api/reviews/:id/helpful    toggles the member's vote
 //   DELETE /api/reviews/:id            the member's own review (admins: any)
 import { Hono } from 'hono'
@@ -19,6 +20,11 @@ const reviews = new Hono<{ Bindings: Env }>()
 
 export const PAGE_SIZE = 10
 export const MAX_PAGE_SIZE = 20
+// Replies a member can write: one review per app keeps reviews in check, and these keep replies in check. Like the
+// limit on "Báo cáo app", only replies that went in count (the member's rows of the last hour and day, idx_replies_user
+// in migrations/0012), so a refused one uses up nothing.
+export const REPLIES_PER_HOUR = 10
+export const REPLIES_PER_DAY = 30
 
 type Row = Record<string, any>
 
@@ -195,6 +201,16 @@ reviews.post('/reviews/:id/reply', requireAuth, async (c) => {
   // Check review exists
   const review = await c.env.DB.prepare('SELECT id, app_id FROM reviews WHERE id = ?').bind(reviewId).first()
   if (!review) return c.json({ error: 'Review not found' }, 404)
+
+  if (user.role !== 'admin' && user.role !== 'moderator') {
+    const written = await c.env.DB.prepare(`SELECT COUNT(*) AS day,
+        COALESCE(SUM(created_at > datetime('now', '-1 hour')), 0) AS hour
+      FROM review_replies WHERE user_id = ? AND created_at > datetime('now', '-1 day')`)
+      .bind(user.sub).first<{ day: number, hour: number }>()
+    if ((written?.hour || 0) >= REPLIES_PER_HOUR || (written?.day || 0) >= REPLIES_PER_DAY) {
+      return c.json({ error: 'Too many replies, try later', code: 'rate_limited' }, 429)
+    }
+  }
 
   const id = crypto.randomUUID().replace(/-/g, '')
   await c.env.DB.prepare(

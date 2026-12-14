@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { Hono } from 'hono'
 import { fakeD1 } from '../test-utils/fakeD1.ts'
 import { signJWT } from '../lib/crypto.ts'
-import reviews, { MAX_PAGE_SIZE } from './reviews.ts'
+import reviews, { MAX_PAGE_SIZE, REPLIES_PER_DAY, REPLIES_PER_HOUR } from './reviews.ts'
 
 type Reply = { id: string, content: string, user_display_name: string, mine: boolean }
 type Review = { id: string, rating: number, title: string | null, content: string, helpful_count: number,
@@ -23,10 +23,10 @@ async function world() {
   await db.prepare("INSERT INTO users (id, email, password_hash, salt, display_name) VALUES ('owner', 'o@example.com', '', '', 'Owner')").run()
   await db.prepare(`INSERT INTO apps (id, slug, name, short_desc, category_id, user_id)
     VALUES ('a1', 'org.gimp.GIMP', 'GIMP', 'Sửa ảnh', 1, 'owner')`).run()
-  const member = async (sub: string) => {
-    await db.prepare("INSERT OR IGNORE INTO users (id, email, password_hash, salt, display_name) VALUES (?, ?, '', '', ?)")
-      .bind(sub, `${sub}@example.com`, `Tên ${sub}`).run()
-    return signJWT({ sub, email: `${sub}@example.com`, role: 'user', display_name: sub, tv: 0 }, env.JWT_SECRET)
+  const member = async (sub: string, role = 'user') => {
+    await db.prepare("INSERT OR IGNORE INTO users (id, email, password_hash, salt, display_name, role) VALUES (?, ?, '', '', ?, ?)")
+      .bind(sub, `${sub}@example.com`, `Tên ${sub}`, role).run()
+    return signJWT({ sub, email: `${sub}@example.com`, role, display_name: sub, tv: 0 }, env.JWT_SECRET)
   }
   const call = (path: string, init: RequestInit & { token?: string } = {}) => {
     const headers: Record<string, string> = { 'content-type': 'application/json', 'user-agent': 'CaramOS-App-Center/1.4.2' }
@@ -189,4 +189,57 @@ test('signed out, writing, replying and voting are refused', async () => {
     w.call(`/api/reviews/${r}`, { method: 'DELETE' }),
   ]
   for (const res of await Promise.all(anon)) assert.equal(res.status, 401)
+})
+
+test('replies: at most REPLIES_PER_HOUR an hour and REPLIES_PER_DAY a day per member; refused ones do not count', async () => {
+  const w = await world()
+  const a = await w.member('alice')
+  const b = await w.member('bob')
+  const r = await w.write(a, 4, 'Ổn')
+  const reply = (token: string, content = 'Cảm ơn') =>
+    w.call(`/api/reviews/${r}/reply`, { method: 'POST', token, body: JSON.stringify({ content }) })
+
+  for (let i = 0; i < REPLIES_PER_HOUR; i++) assert.equal((await reply(b, `Trả lời ${i}`)).status, 201)
+  const refused = await reply(b)
+  assert.equal(refused.status, 429)
+  assert.equal(((await refused.json()) as { code: string }).code, 'rate_limited')
+  assert.equal((await reply(b, '')).status, 400, 'a bad reply is still a 400')
+  assert.equal((await reply(a)).status, 201, 'another member is not held back')
+  const listed = await w.list()
+  assert.equal(listed.reviews[0].replies.length, REPLIES_PER_HOUR + 1, 'the refused replies are not stored')
+
+  // An hour later the hourly limit is free again, up to the daily one.
+  await w.db.prepare(`UPDATE review_replies SET created_at = datetime('now', '-61 minutes') WHERE user_id = 'bob'`).run()
+  let more = 0
+  while ((await reply(b)).status === 201) more++
+  assert.equal(more, Math.min(REPLIES_PER_HOUR, REPLIES_PER_DAY - REPLIES_PER_HOUR))
+  // A day later everything is free again.
+  await w.db.prepare(`UPDATE review_replies SET created_at = datetime('now', '-25 hours') WHERE user_id = 'bob'`).run()
+  assert.equal((await reply(b)).status, 201)
+})
+
+test('replies: the daily limit holds when they are spread over the day', async () => {
+  const w = await world()
+  const a = await w.member('alice')
+  const b = await w.member('bob')
+  const r = await w.write(a, 4, 'Ổn')
+  for (let i = 0; i < REPLIES_PER_DAY; i++) {
+    await w.db.prepare(`INSERT INTO review_replies (id, review_id, user_id, content, created_at)
+      VALUES (?, ?, 'bob', 'cũ', datetime('now', '-2 hours'))`).bind(`old${i}`, r).run()
+  }
+  const res = await w.call(`/api/reviews/${r}/reply`, { method: 'POST', token: b, body: JSON.stringify({ content: 'x' }) })
+  assert.equal(res.status, 429)
+})
+
+test('replies: admins and moderators have no limit', async () => {
+  const w = await world()
+  const a = await w.member('alice')
+  const r = await w.write(a, 4, 'Ổn')
+  for (const role of ['moderator', 'admin']) {
+    const token = await w.member(role, role)
+    for (let i = 0; i <= REPLIES_PER_HOUR; i++) {
+      const res = await w.call(`/api/reviews/${r}/reply`, { method: 'POST', token, body: JSON.stringify({ content: `${role} ${i}` }) })
+      assert.equal(res.status, 201, role)
+    }
+  }
 })
