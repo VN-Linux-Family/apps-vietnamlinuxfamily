@@ -88,6 +88,9 @@ npx wrangler d1 execute vnlf-db --remote --file=migrations/0001_add_apps_flatpak
 npx wrangler d1 execute vnlf-db --remote --file=migrations/0002_alternatives.sql
 npx wrangler d1 execute vnlf-db --remote --file=migrations/0003_alternatives_seed.sql
 npx wrangler d1 execute vnlf-db --remote --file=migrations/0004_chitup_office.sql   # CHITUP Office + its place in the alternatives
+# … 0005 to 0011 in order, then:
+npx wrangler d1 execute vnlf-db --remote --file=migrations/0012_review_replies_limit.sql   # the limit on replies
+npx wrangler d1 execute vnlf-db --remote --file=migrations/0013_install_source_more.sql    # vendor-flatpak, website, caramos
 ```
 
 ### App list for the CaramOS App Center (`data/v1/index.json`)
@@ -140,6 +143,35 @@ cd backend
 node tools/match-flatpak-ids.mjs      # writes tools/flatpak-ids/*.sql, *.csv, *.md
 npx wrangler d1 execute vnlf-db --remote --file=tools/flatpak-ids/flatpak-ids.sql   # after review
 ```
+
+### Pages for the CaramOS App Center's apps (`backend/tools/app-center`)
+
+Every app of the App Center's catalog has a page here (owner, 2026-12-12), so its reviews show in the App
+Center. The Flathub ones come in with the Flathub import, under their Flathub id. The others get a page whose
+slug, id and `app_center_id` are the catalog id: the App Center finds it with no list of exceptions. The page
+has the catalog's Vietnamese and English summary, its strengths, downsides and licence note, and what the App
+Center asks before installing it. It also has "Nguồn cài" (`install_source`), the warning of a community build
+(`packaged_by`) and the "Cài trên CaramOS" button. Ubuntu packages also get their `apt install` command. The
+icon is the catalog's own picture, copied to the media bucket.
+
+When the catalog gets new apps:
+
+```bash
+cd backend
+# extra.json: a site category and a developer for each new app (the sync stops and names the ones missing)
+node tools/app-center/sync.mjs --app-center ../../CaramOS-app-center --upload   # SQL + icons to R2
+npx wrangler d1 execute vnlf-db --remote --file=tools/app-center/app-center-apps.sql
+```
+
+The SQL only adds what is not there (`INSERT OR IGNORE`, `NOT EXISTS`): a page already on the site keeps its
+text, icon and package type, and running the file again changes nothing. The cron rewrites `index.json` within
+30 minutes; after that the App Center and `/sitemap.xml` have the new pages. `yarn test` checks the committed
+SQL on the schema.
+
+### Sitemap
+
+`/sitemap.xml` is a Pages Function (`frontend/functions/sitemap.xml.js`). It lists the main pages and every app
+of `data/v1/index.json`. `frontend/public/robots.txt` points to it.
 
 ### Frontend (Cloudflare Pages)
 

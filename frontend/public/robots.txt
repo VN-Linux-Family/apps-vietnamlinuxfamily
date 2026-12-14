@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /moderation
+Disallow: /profile
+Disallow: /login
+Disallow: /submit
+
+Sitemap: https://apps.vietnamlinuxfamily.net/sitemap.xml
