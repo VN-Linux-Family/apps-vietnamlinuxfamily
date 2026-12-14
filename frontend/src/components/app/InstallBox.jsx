@@ -3,6 +3,7 @@ import { useLocale } from '../../i18n/useLocale.jsx'
 import { IconCheck, IconCopy, IconDownload } from '../icons'
 import {
   caramosInstallUrl, terminalInstallCommand, installScriptUrl, flatpakrefUrl, isFromCaramos, INSTALL_SOURCES,
+  installNoteKey,
 } from '../../lib/install'
 import './InstallBox.css'
 
@@ -98,7 +99,7 @@ export default function InstallBox({ flatpakId, appCenterId, source = null, pack
           {caramosButton}
           {hint}
         </div>
-        <p className="install-box-note">{t(source === 'community' ? 'appCenterOnlyCommunity' : 'appCenterOnly')}</p>
+        <p className="install-box-note">{t(installNoteKey(source))}</p>
       </section>
     )
   }

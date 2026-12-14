@@ -95,10 +95,13 @@ export const INSTALL_SOURCES = {
   'vendor-deb': ['.deb của hãng', 'The developer’s .deb'],
   'vendor-appimage': ['AppImage của hãng', 'The developer’s AppImage'],
   'vendor-archive': ['Tệp nén của hãng', 'The developer’s archive'],
+  'vendor-flatpak': ['Flatpak của hãng', 'The developer’s Flatpak'],
   'cli': ['Công cụ dòng lệnh (CLI)', 'Command-line tool (CLI)'],
   'wine': ['Bản Windows chạy qua Wine', 'The Windows version through Wine'],
   'ubuntu': ['Kho phần mềm Ubuntu', 'Ubuntu software archive'],
   'caramos-package': ['Kho phần mềm CaramOS', 'CaramOS software archive'],
+  'caramos': ['Có sẵn trong CaramOS', 'Comes with CaramOS'],
+  'website': ['Trang web', 'Website'],
   'community': ['Bản cộng đồng, không phải của hãng', 'Community build, not the developer’s'],
 }
 
@@ -106,4 +109,18 @@ export function installSourceOf(app) {
   if (!app) return null
   if (app.flatpak_id) return 'flathub'
   return INSTALL_SOURCES[app.install_source] ? app.install_source : null
+}
+
+// The note under the CaramOS button of an app that is not on Flathub (i18n keys), by its install source.
+const INSTALL_NOTES = {
+  community: 'appCenterOnlyCommunity',
+  ubuntu: 'appCenterUbuntu',
+  'caramos-package': 'appCenterCaramos',
+  caramos: 'appCenterCaramos',
+  website: 'appCenterWebsite',
+  wine: 'appCenterWine',
+}
+
+export function installNoteKey(source) {
+  return INSTALL_NOTES[source] || 'appCenterOnly'
 }
