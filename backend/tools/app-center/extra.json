@@ -64,6 +64,7 @@
     "hoppscotch": { "category": "development", "developer": "Hoppscotch" },
     "tabby": { "category": "development", "developer": "Eugene Pankov" },
     "affine": { "category": "office", "developer": "Toeverything", "license": "MIT" },
-    "clickup": { "category": "office", "developer": "ClickUp" }
+    "clickup": { "category": "office", "developer": "ClickUp" },
+    "nidooffice": { "category": "office", "developer": "Nido Holdings", "license": "Mã nguồn đóng, miễn phí bản Standard" }
   }
 }
