@@ -13,6 +13,7 @@
     "pinokio": { "category": "utility", "developer": "Pinokio" },
     "ms-fonts": { "category": "utility", "developer": "Microsoft", "icon": "font-x-generic.svg" },
     "ventoy": { "category": "system", "developer": "longpanda (Ventoy)", "license": "GPL-3.0" },
+    "waydroid": { "category": "system", "developer": "Waydroid", "license": "GPL-3.0" },
     "openconnect": { "category": "network", "developer": "Dự án OpenConnect", "icon": "network-vpn.svg" },
     "chinese-input": { "category": "utility", "developer": "Fcitx", "icon": "preferences-desktop-locale.svg" },
     "klavaro": { "category": "education", "developer": "Felipe Castro" },
