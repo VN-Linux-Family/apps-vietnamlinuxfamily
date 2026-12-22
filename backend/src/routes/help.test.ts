@@ -192,14 +192,12 @@ test('one request by its address: a pending one says only that it waits', async 
   assert.equal((await w.call('GET', `/help/${WARP}`)).status, 404)
 })
 
-test('the App Center\'s status answer says whether the request is public, how many comments it has, and who I am', async () => {
+test('the App Center\'s status answer says whether the request is public and how many comments it has', async () => {
   const w = await world()
   await w.call('POST', `/help/${TAILSCALE}/comments`, 'u2', { content: 'Dùng apt' })
   const { body } = await w.call('GET', `/app-requests/status?ids=${TAILSCALE},${SECRET}`, 'u1')
   const by = Object.fromEntries(body.requests.map((r: any) => [r.id, [r.listed, r.comments]]))
   assert.deepEqual(by, { [TAILSCALE]: [true, 1], [SECRET]: [false, 0] })
-  assert.equal(body.me, await authorKey('u1'))
-  assert.equal((await w.call('GET', `/app-requests/status?ids=${TAILSCALE}`)).body.me, undefined)
 })
 
 test('a write to R2 that fails loses no comment: the answer has it, and the cron writes the file', async () => {

@@ -33,7 +33,6 @@ import { cachedJson, cleanText, newId, sha256Hex } from '../lib/http.ts'
 import { nameKey } from '../lib/names.ts'
 import { countReport } from '../lib/reportLimits.ts'
 import { installId, stateOf } from '../lib/appRequests.ts'
-import { authorKey } from '../lib/helpFiles.ts'
 import { optionalAuth, requireAuth } from '../middleware/auth.ts'
 import type { Env } from '../types'
 
@@ -116,8 +115,8 @@ function answer(r: Row) {
 // The requests of these ids (the ones this computer keeps) and, with a sign-in token, the account's newest MAX_IDS,
 // each once. The account's carry name (as the member typed it) and asked_at ("YYYY-MM-DD HH:MM:SS", UTC), so a
 // computer that did not send it can list it. With a token the answer is private and never cached (cachedJson).
-// listed: the name is public, so the request has a page with comments (comments: how many), and `me` is the member's key
-// in those comments (lib/helpFiles.ts): the App Center tells the person about new comments on what they asked for.
+// listed: the name is public, so the request has a page with comments (comments: how many): the App Center tells the
+// person about new comments on what they asked for.
 const COLUMNS = 'r.id, r.status, r.outcome, r.app_id, r.comment_count, a.slug, a.name, a.flatpak_id, a.app_center_id'
 
 appRequests.get('/status', optionalAuth, (c) => cachedJson(c, 60, async () => {
@@ -141,7 +140,7 @@ appRequests.get('/status', optionalAuth, (c) => cachedJson(c, 60, async () => {
   const requests = asked.results.map(r => account.has(r.id) ? ofAccount(account.get(r.id)!) : answer(r))
   const listed = new Set(requests.map(r => r.id))
   for (const r of mine.results) if (!listed.has(r.id)) requests.push(ofAccount(r))
-  return member ? { requests, me: await authorKey(member.sub) } : { requests }
+  return { requests }
 }))
 
 function ofAccount(r: Row) {
