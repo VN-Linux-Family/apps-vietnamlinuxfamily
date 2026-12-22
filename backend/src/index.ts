@@ -4,6 +4,7 @@ import { cors } from 'hono/cors'
 import { logger } from 'hono/logger'
 import type { Env } from './types'
 import { writeIndex } from './lib/dump'
+import { writeHelpFiles } from './lib/helpFiles'
 
 import authRoutes from './routes/auth'
 import vnlfAuthRoutes from './routes/vnlfAuth'
@@ -15,6 +16,7 @@ import alternativesRoutes from './routes/alternatives'
 import installersRoutes from './routes/installers'
 import moderationRoutes from './routes/moderation'
 import appRequestsRoutes from './routes/appRequests'
+import helpRoutes from './routes/help'
 import backupsRoutes from './routes/backups'
 import { appReports, appReportsModeration } from './routes/appReports'
 
@@ -48,6 +50,7 @@ app.route('/api/installers', installersRoutes)
 app.route('/api/moderation/app-reports', appReportsModeration)
 app.route('/api/moderation', moderationRoutes)
 app.route('/api/app-requests', appRequestsRoutes)
+app.route('/api/help', helpRoutes)
 app.route('/api/backups', backupsRoutes)
 app.route('/api/app-reports', appReports)
 
@@ -59,7 +62,7 @@ app.get('/r2/*', async (c) => {
 
   const headers = new Headers()
   headers.set('Content-Type', object.httpMetadata?.contentType || 'application/octet-stream')
-  headers.set('Cache-Control', 'public, max-age=3600')
+  headers.set('Cache-Control', object.httpMetadata?.cacheControl || 'public, max-age=3600')
   return new Response(object.body, { headers })
 })
 
@@ -74,8 +77,11 @@ app.onError((err, c) => {
 
 export default {
   fetch: app.fetch,
-  // The cron trigger in wrangler.json: data/v1/index.json in R2, for the CaramOS App Center (lib/dump.ts).
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(writeIndex(env))
+  // The cron trigger in wrangler.json runs every 15 minutes and does one job a run, each every 30 minutes, so neither
+  // comes near the free plan's 10 ms of CPU: on the hour and half hour data/v1/index.json, the App Center's list of apps
+  // (lib/dump.ts); in between the files of "Cộng đồng giúp tìm" (lib/helpFiles.ts).
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    const quarter = Math.floor(new Date(controller.scheduledTime).getUTCMinutes() / 15)
+    ctx.waitUntil(quarter % 2 === 0 ? writeIndex(env) : writeHelpFiles(env))
   },
 }

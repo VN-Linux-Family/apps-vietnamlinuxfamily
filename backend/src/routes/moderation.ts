@@ -7,18 +7,26 @@
 //                                               product_name?, app_slug? }
 //   POST /api/moderation/uses/:id               { action: approve | hide }
 //   POST /api/moderation/alternatives/:id       { action: hide | show | same | not_same }
+//   POST /api/moderation/comments/:id           a reported comment on a request: { action: keep | hide }
+// Each decision writes the public list of requests again (help.json, lib/helpFiles.ts).
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { requireAuth, requireModerator } from '../middleware/auth'
-import { cleanText } from '../lib/http'
-import { groupKey, nameKey } from '../lib/names'
-import { suggestionsOf } from './appRequests'
-import type { Env } from '../types'
+import { requireAuth, requireModerator } from '../middleware/auth.ts'
+import { cleanText } from '../lib/http.ts'
+import { refreshHelpLater, threadKey, writeThread } from '../lib/helpFiles.ts'
+import { groupKey, nameKey } from '../lib/names.ts'
+import { suggestionsOf } from './appRequests.ts'
+import { setStatus } from './help.ts'
+import type { Env } from '../types.ts'
 
 const moderation = new Hono<{ Bindings: Env }>()
 type Row = Record<string, any>
 
 moderation.use('*', requireAuth, requireModerator)
+moderation.use('*', async (c, next) => {
+  await next()
+  if (c.req.method === 'POST' && c.res.ok) refreshHelpLater(c.env, c.executionCtx)
+})
 
 moderation.get('/queue', async (c) => {
   const db = c.env.DB
@@ -41,12 +49,18 @@ moderation.get('/queue', async (c) => {
       FROM help_request_uses u JOIN help_requests r ON r.id = u.request_id
       WHERE u.status = 'pending' AND r.status <> 'hidden' ORDER BY u.created_at`).all<Row>(),
   ])
-  // App requests wait twice: a new name is approved (or hidden), then answered once the app is found.
+  // App requests: a name held back (routes/appRequests.ts) is approved or hidden first; open ones are answered once the
+  // app is found, or hidden when they do not belong.
   const apps = await db.prepare(`SELECT r.id, r.product_name AS name, r.status, r.ask_count, r.first_asked_at, r.last_asked_at,
       (SELECT GROUP_CONCAT(u.content, ' | ') FROM help_request_uses u WHERE u.request_id = r.id AND u.status <> 'hidden') AS notes
     FROM help_requests r WHERE r.kind = 'app' AND r.status IN ('pending', 'open')
     ORDER BY r.status = 'pending' DESC, r.ask_count DESC, r.first_asked_at`).all<Row>()
   const suggested = await suggestionsOf(db)
+  // Reported comments: held ones (not shown until a decision) first.
+  const comments = await db.prepare(`SELECT c.id, c.request_id, c.content, c.status, c.report_count, c.created_at,
+      u.display_name AS written_by, COALESCE(r.product_name, r.file_name) AS request_name
+    FROM help_comments c JOIN users u ON u.id = c.user_id JOIN help_requests r ON r.id = c.request_id
+    WHERE c.report_count > 0 AND c.status IN ('visible', 'held') ORDER BY c.status = 'held' DESC, c.report_count DESC, c.created_at`).all<Row>()
   const namesOf: Record<string, string[]> = {}
   for (const n of names.results) (namesOf[n.software_id] ||= []).push(n.name)
   const appsOf: Record<string, string[]> = {}
@@ -57,6 +71,7 @@ moderation.get('/queue', async (c) => {
     requests: requests.results,
     apps: apps.results.map(r => ({ ...r, suggested: suggested[r.id] || [] })),
     uses: uses.results,
+    comments: comments.results,
   })
 })
 
@@ -116,6 +131,10 @@ moderation.post('/requests/:id', async (c) => {
   const db = c.env.DB
   const request = await db.prepare('SELECT * FROM help_requests WHERE id = ?').bind(c.req.param('id')).first<Row>()
   if (!request) return c.json({ error: 'Not found' }, 404)
+  // Its comments go with the request: no file for a hidden one, and back once it is shown again.
+  if (request.comment_count) {
+    c.executionCtx.waitUntil(body.data.action === 'hide' ? c.env.MEDIA.delete(threadKey(request.id)) : writeThread(c.env, request.id))
+  }
   if (request.kind === 'app') return answerAppRequest(c, db, request, body.data)
   if (body.data.action === 'found' || body.data.action === 'no_linux') return c.json({ error: 'Not an app request' }, 400)
   const product = body.data.product_name !== undefined ? cleanText(body.data.product_name, 120) || null : request.product_name
@@ -174,6 +193,20 @@ moderation.post('/alternatives/:id', async (c) => {
   }[body.data.action]
   const result = await c.env.DB.prepare(`UPDATE alternatives SET ${set} WHERE id = ?`).bind(c.req.param('id')).run()
   return result.meta.changes ? c.json({ ok: true }) : c.json({ error: 'Not found' }, 404)
+})
+
+// keep: shown again, and the reports so far no longer count. hide: off for good.
+moderation.post('/comments/:id', async (c) => {
+  const body = z.object({ action: z.enum(['keep', 'hide']) }).safeParse(await c.req.json().catch(() => null))
+  if (!body.success) return c.json({ error: 'Invalid input' }, 400)
+  const db = c.env.DB
+  const comment = await db.prepare(`SELECT id, request_id FROM help_comments WHERE id = ? AND status <> 'hidden'`)
+    .bind(c.req.param('id')).first<Row>()
+  if (!comment) return c.json({ error: 'Not found' }, 404)
+  await db.prepare('UPDATE help_comments SET report_count = 0 WHERE id = ?').bind(comment.id).run()
+  await setStatus(db, comment, body.data.action === 'keep' ? 'visible' : 'hidden')
+  await writeThread(c.env, comment.request_id)
+  return c.json({ ok: true })
 })
 
 export default moderation

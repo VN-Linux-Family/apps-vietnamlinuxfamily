@@ -197,15 +197,18 @@ export const api = {
   addNote: (alternativeId, content) =>
     request('/alternatives/notes', { method: 'POST', body: JSON.stringify({ alternative_id: alternativeId, content }) }),
 
-  // Community help (installers opened on CaramOS computers)
-  getHelpRequests: () => request('/installers/requests'),
+  // Community help. The lists and the comments are static files (lib/help.js); these need the API.
+  getHelpRequest: (id) => request(`/help/${encodeURIComponent(id)}`),
 
-  getHelpRequest: (id) => request(`/installers/requests/${encodeURIComponent(id)}`),
+  // Signed in: the requests the member suggested an app for or commented on.
+  getHelped: () => request('/help/mine'),
 
-  getInstallerHistory: () => request('/installers/history'),
+  addComment: (id, content) =>
+    request(`/help/${encodeURIComponent(id)}/comments`, { method: 'POST', body: JSON.stringify({ content }) }),
 
-  // "Nhờ tìm app": apps CaramOS computers looked for in the App Center and did not find.
-  getAppRequests: () => request('/app-requests'),
+  deleteComment: (commentId) => request(`/help/comments/${encodeURIComponent(commentId)}`, { method: 'DELETE' }),
+
+  reportComment: (commentId) => request(`/help/comments/${encodeURIComponent(commentId)}/report`, { method: 'POST' }),
 
   suggestForRequest: (id, appId) =>
     request(`/installers/requests/${encodeURIComponent(id)}/suggest`, { method: 'POST', body: JSON.stringify({ app_id: appId }) }),

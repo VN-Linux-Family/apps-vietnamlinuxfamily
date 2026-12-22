@@ -9,7 +9,7 @@ import { Loading } from '../components/alt/parts'
 import { SignInNow } from '../components/SignIn'
 import './Alternatives.css'
 
-const TABS = ['apps', 'reports', 'requests', 'software', 'notes', 'uses']
+const TABS = ['apps', 'comments', 'reports', 'requests', 'software', 'notes', 'uses']
 
 export default function Moderation() {
   const { locale } = useLocale()
@@ -50,6 +50,7 @@ export default function Moderation() {
 
   const labels = {
     apps: tr(locale, 'Nhờ tìm app', 'App requests'),
+    comments: tr(locale, 'Bình luận bị báo cáo', 'Reported comments'),
     requests: tr(locale, 'Bộ cài Windows', 'Windows installers'),
     software: tr(locale, 'Phần mềm đề xuất', 'Proposed programs'),
     notes: tr(locale, 'Ghi chú', 'Notes'),
@@ -63,8 +64,8 @@ export default function Moderation() {
       <h1 className="sw-title">{tr(locale, 'Kiểm duyệt', 'Moderation')}</h1>
       <p className="alts-lead">
         {tr(locale,
-          'Chữ người dùng tự gõ (tên phần mềm, ghi chú, tên file từ máy CaramOS) chỉ hiện công khai sau khi được duyệt. Ẩn những gì có tên người, tên công ty nội bộ, quảng cáo hay lời lẽ không hay.',
-          'Text people typed (program names, notes, file names from CaramOS computers) goes public only once approved. Hide anything with personal or internal company names, ads or rude words.')}
+          'Tên app nhờ tìm và bình luận hiện công khai ngay. Tên file bộ cài, phần mềm đề xuất và ghi chú chỉ hiện sau khi được duyệt. Ẩn những gì có tên người, tên công ty nội bộ, quảng cáo hay lời lẽ không hay.',
+          'App names people ask for and comments show at once. Installer file names, proposed programs and notes show only once approved. Hide anything with personal or internal company names, ads or rude words.')}
       </p>
       <div className="mod-tabs" role="tablist">
         {TABS.map(t => (
@@ -80,6 +81,20 @@ export default function Moderation() {
       {tab !== 'reports' && queue && (
         <ol className="mod-list">
           {tab === 'apps' && queue.apps.map(r => <AppRequestItem key={r.id} item={r} act={act} />)}
+          {tab === 'comments' && queue.comments.map(m => (
+            <li key={m.id} className="mod-item">
+              <p className="mod-text help-comment-text">{m.content}</p>
+              <p className="alt-muted">
+                {m.written_by} · <Link to={`/community-help/${m.request_id}`}>{m.request_name}</Link> · {roughTime(m.created_at, locale)}
+              </p>
+              <p className="alt-muted">
+                {tr(locale, `${m.report_count} người báo cáo`, m.report_count === 1 ? '1 report' : `${m.report_count} reports`)}
+                {m.status === 'held' && tr(locale, ', đang tạm ẩn', ', off the page for now')}
+              </p>
+              <Decide approveLabel={tr(locale, 'Giữ lại', 'Keep')} onApprove={() => act('comments', m.id, { action: 'keep' })}
+                onHide={() => act('comments', m.id, { action: 'hide' })} />
+            </li>
+          ))}
           {tab === 'requests' && queue.requests.map(r => <RequestItem key={r.id} item={r} act={act} />)}
           {tab === 'software' && queue.software.map(s => <SoftwareItem key={s.id} item={s} act={act} />)}
           {tab === 'notes' && queue.notes.map(n => (

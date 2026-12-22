@@ -2,23 +2,23 @@
 //   POST /api/installers/report                 from the CaramOS App Center, when its user agreed:
 //                                                "asked" = no alternative found, please help;
 //                                                "opened" = has alternatives (user chose "always share")
-//   GET  /api/installers/requests               requests waiting for help, and recent answers
-//   GET  /api/installers/requests/:id           one request
 //   POST /api/installers/requests/:id/suggest   a member answers with an app from the site (also for an
 //                                               App Center "Nhờ tìm app" request, kind app)
-//   GET  /api/installers/history                the anonymous history
+// The requests, their comments and the anonymous history are static files in R2 (lib/helpFiles.ts); one request by its
+// id is GET /api/help/:id (routes/help.ts).
 //
 // What a computer sends: the installer's file name (no folder), the product and company names
 // written inside the file, and an optional "what do you use it for". Nothing about the computer
 // or person. No IP address is stored: rate limits keep only a daily hash (report_limits).
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { requireAuth, requireVerified } from '../middleware/auth'
-import { cachedJson, cleanText, newId, sha256Hex } from '../lib/http'
-import { baseName, groupKey, installerKeys, nameKey, slugify } from '../lib/names'
-import { existingApps } from './alternatives'
+import { requireAuth, requireVerified } from '../middleware/auth.ts'
+import { cleanText, newId, sha256Hex } from '../lib/http.ts'
+import { refreshHelpLater } from '../lib/helpFiles.ts'
+import { baseName, groupKey, installerKeys, nameKey, slugify } from '../lib/names.ts'
+import { existingApps } from './alternatives.ts'
 import { countReport } from '../lib/reportLimits.ts'
-import type { Env } from '../types'
+import type { Env } from '../types.ts'
 
 const installers = new Hono<{ Bindings: Env }>()
 type Row = Record<string, any>
@@ -94,60 +94,6 @@ installers.post('/report', async (c) => {
   })
 })
 
-// --- Requests ---
-installers.get('/requests', (c) => cachedJson(c, 60, async () => {
-  const db = c.env.DB
-  const [open, resolved, uses, counts] = await Promise.all([
-    db.prepare(`SELECT id, product_name, vendor, file_name, ask_count, first_asked_at, last_asked_at
-      FROM help_requests WHERE kind = 'installer' AND status = 'open' ORDER BY ask_count DESC, last_asked_at DESC LIMIT 100`).all<Row>(),
-    db.prepare(`SELECT r.id, r.product_name, r.file_name, r.ask_count, r.last_asked_at, s.slug, s.name
-      FROM help_requests r JOIN software s ON s.id = r.software_id
-      WHERE r.kind = 'installer' AND r.status = 'resolved' AND s.status = 'approved' ORDER BY r.last_asked_at DESC LIMIT 20`).all<Row>(),
-    db.prepare(`SELECT u.request_id, u.content FROM help_request_uses u JOIN help_requests r ON r.id = u.request_id
-      WHERE u.status = 'approved' AND r.kind = 'installer' AND r.status = 'open' ORDER BY u.created_at DESC`).all<Row>(),
-    db.prepare(`SELECT
-        (SELECT COUNT(*) FROM help_requests WHERE kind = 'installer' AND status = 'pending') AS pending,
-        (SELECT COUNT(*) FROM help_requests WHERE kind = 'installer' AND status = 'open') AS open,
-        (SELECT COUNT(*) FROM help_requests WHERE kind = 'installer' AND status = 'resolved') AS resolved`).first<Row>(),
-  ])
-  const usesOf: Record<string, string[]> = {}
-  for (const u of uses.results) {
-    const list = (usesOf[u.request_id] ||= [])
-    if (list.length < 3) list.push(u.content)
-  }
-  return {
-    open: open.results.map(r => ({ ...r, uses: usesOf[r.id] || [] })),
-    resolved: resolved.results.map(r => ({
-      id: r.id, product_name: r.product_name, file_name: r.file_name, ask_count: r.ask_count,
-      last_asked_at: r.last_asked_at, software: { slug: r.slug, name: r.name },
-    })),
-    counts: { pending: counts?.pending || 0, open: counts?.open || 0, resolved: counts?.resolved || 0 },
-  }
-}))
-
-installers.get('/requests/:id', (c) => cachedJson(c, 60, async () => {
-  const db = c.env.DB
-  const r = await db.prepare(`SELECT r.*, s.slug AS software_slug, s.name AS software_name
-    FROM help_requests r LEFT JOIN software s ON s.id = r.software_id WHERE r.id = ? AND r.kind = 'installer'`).bind(c.req.param('id')).first<Row>()
-  if (!r || r.status === 'hidden') return null
-  // A name nobody has checked yet stays private: only the count and the status.
-  if (r.status === 'pending') return { id: r.id, status: 'pending', ask_count: r.ask_count, first_asked_at: r.first_asked_at }
-  const uses = await db.prepare(`SELECT content FROM help_request_uses WHERE request_id = ? AND status = 'approved' ORDER BY created_at DESC LIMIT 10`)
-    .bind(r.id).all<Row>()
-  return {
-    id: r.id,
-    status: r.status,
-    product_name: r.product_name,
-    vendor: r.vendor,
-    file_name: r.file_name,
-    ask_count: r.ask_count,
-    first_asked_at: r.first_asked_at,
-    last_asked_at: r.last_asked_at,
-    uses: uses.results.map(u => u.content),
-    software: r.software_slug ? { slug: r.software_slug, name: r.software_name } : null,
-  }
-}))
-
 // --- Suggest an app for a request ---
 // The first answer turns the request into a software page (named after the installer), so every
 // CaramOS computer finds it from then on; further answers and votes happen on that page.
@@ -202,36 +148,12 @@ installers.post('/requests/:id/suggest', requireAuth, requireVerified, async (c)
       db.prepare(`INSERT INTO alternative_votes (alternative_id, user_id, vote) VALUES (?, ?, 1)`).bind(altId, user.sub),
     )
   }
-  if (statements.length) await db.batch(statements)
+  if (statements.length) {
+    await db.batch(statements)
+    refreshHelpLater(c.env, c.executionCtx)
+  }
   return c.json({ software: { slug: software.slug } }, exists ? 200 : 201)
 })
-
-// --- History ---
-// The last events, newest first, to the hour. Names nobody has checked yet are left out.
-installers.get('/history', (c) => cachedJson(c, 60, async () => {
-  const rows = await c.env.DB.prepare(`SELECT e.kind, strftime('%Y-%m-%dT%H:00:00Z', e.created_at) AS hour,
-      s.slug AS software_slug, s.name AS software_name, s.status AS software_status,
-      r.id AS request_id, r.status AS request_status, r.product_name, r.file_name,
-      (SELECT p.name FROM alternatives a JOIN apps p ON p.id = a.app_id WHERE a.software_id = s.id AND a.status = 'visible'
-        ORDER BY a.is_same DESC, (a.up_count - a.down_count) DESC, a.seed_rank LIMIT 1) AS best_app
-    FROM installer_events e
-    LEFT JOIN software s ON s.id = e.software_id
-    LEFT JOIN help_requests r ON r.id = e.request_id
-    WHERE COALESCE(r.status, '') <> 'hidden' AND COALESCE(s.status, 'approved') = 'approved'
-    ORDER BY e.id DESC LIMIT 60`).all<Row>()
-  return {
-    events: rows.results.map(e => ({
-      kind: e.kind,
-      hour: e.hour,
-      software: e.software_slug ? { slug: e.software_slug, name: e.software_name, best_app: e.best_app } : null,
-      request: e.request_id
-        ? (e.request_status === 'pending'
-          ? { id: null, status: 'pending' }
-          : { id: e.request_id, status: e.request_status, product_name: e.product_name, file_name: e.file_name })
-        : null,
-    })),
-  }
-}))
 
 async function softwareForKeys(db: D1Database, keys: string[]): Promise<Row | null> {
   for (const key of keys) {

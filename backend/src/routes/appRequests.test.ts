@@ -17,13 +17,22 @@ async function world() {
   const issuer = `https://id-requests${++worlds}.test` // a fresh issuer each time: no key set cached from another test
   const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true })
   const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'ES256', use: 'sig' }
-  const db = fakeD1(['0002_alternatives.sql', '0005_app_requests.sql', '0010_app_request_accounts.sql'])
+  const db = fakeD1(['0002_alternatives.sql', '0005_app_requests.sql', '0010_app_request_accounts.sql', '0014_help_comments.sql'])
   const env = { DB: db, JWT_SECRET: 'j'.repeat(32), VNLF_ISSUER: issuer }
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input)
     if (url === `${issuer}/jwks.json`) return Response.json({ keys: [jwk] })
     throw new Error(`unexpected fetch ${url}`)
   }) as typeof fetch
+  // Every new name writes the public list (lib/helpFiles.ts).
+  const written: string[] = []
+  Object.assign(env, { MEDIA: { put: async (_key: string, body: string) => { written.push(body) } } })
+  const later: Promise<unknown>[] = []
+  const ctx = { waitUntil: (p: Promise<unknown>) => { later.push(p) }, passThroughOnException() {} } as any
+  const list = async () => {
+    await Promise.all(later.splice(0))
+    return (JSON.parse(written.at(-1) ?? '{"searching":[]}').searching as { name: string }[]).map(r => r.name)
+  }
   const app = new Hono()
   app.route('/api/app-requests', appRequests)
   // The App Center's access token for a VNLF ID account (sub), as VNLF ID signs it.
@@ -35,7 +44,7 @@ async function world() {
     const headers: Record<string, string> = { 'content-type': 'application/json', 'cf-connecting-ip': ip,
       'user-agent': 'CaramOS-App-Center/1.3.1' }
     if (token) headers.authorization = `Bearer ${token}`
-    const res = await app.request('/api/app-requests', { method: 'POST', headers, body: JSON.stringify({ name }) }, env)
+    const res = await app.request('/api/app-requests', { method: 'POST', headers, body: JSON.stringify({ name }) }, env, ctx)
     assert.equal(res.status, 201, await res.clone().text())
     return ((await res.json()) as { request: Answer }).request
   }
@@ -54,11 +63,23 @@ async function world() {
   }
   const linked = async (name: string, token: string) => {
     const res = await app.request('/api/app-requests', { method: 'POST', body: JSON.stringify({ name }),
-      headers: { 'content-type': 'application/json', 'cf-connecting-ip': '10.0.0.9', authorization: `Bearer ${token}` } }, env)
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': '10.0.0.9', authorization: `Bearer ${token}` } }, env, ctx)
     return ((await res.json()) as { linked?: boolean }).linked
   }
-  return { db, env, token, ask, status, forget, linked }
+  return { list, db, env, token, ask, status, forget, linked }
 }
+
+test('a new name is in the public list at once; an advert, and a sixth name in a day, wait for a moderator', async () => {
+  const w = await world()
+  await w.ask('Roblox')
+  assert.deepEqual(await w.list(), ['Roblox'])
+  await w.ask('Mua key win 0912 345 678')
+  for (const name of ['App hai', 'App ba', 'App bốn', 'App năm', 'App sáu']) await w.ask(name)
+  assert.deepEqual((await w.list()).sort(), ['App ba', 'App bốn', 'App hai', 'App năm', 'Roblox'])
+  await w.ask('App bảy', '', '10.0.0.77')   // another sender
+  assert.ok((await w.list()).includes('App bảy'))
+  assert.equal((await w.db.prepare("SELECT COUNT(*) AS n FROM help_requests WHERE status = 'pending'").first<{ n: number }>())?.n, 2)
+})
 
 const ids = (requests: Answer[]) => requests.map(r => r.id).sort()
 
@@ -67,7 +88,7 @@ test('signed out, a request stays with its computer, as before', async () => {
   const lark = await w.ask('Lark')
   assert.equal(lark.state, 'searching')
   const { requests } = await w.status([lark.id])
-  assert.deepEqual(requests, [{ id: lark.id, state: 'searching', app: null }])
+  assert.deepEqual(requests, [{ id: lark.id, state: 'searching', listed: true, comments: 0, app: null }])
   assert.deepEqual((await w.status([])).requests, [])
   assert.equal((await w.db.prepare('SELECT COUNT(*) AS n FROM help_request_accounts').first<{ n: number }>())?.n, 0)
 })

@@ -91,6 +91,7 @@ npx wrangler d1 execute vnlf-db --remote --file=migrations/0004_chitup_office.sq
 # … 0005 to 0011 in order, then:
 npx wrangler d1 execute vnlf-db --remote --file=migrations/0012_review_replies_limit.sql   # the limit on replies
 npx wrangler d1 execute vnlf-db --remote --file=migrations/0013_install_source_more.sql    # vendor-flatpak, website, caramos
+npx wrangler d1 execute vnlf-db --remote --file=migrations/0014_help_comments.sql          # comments on community help requests
 ```
 
 ### App list for the CaramOS App Center (`data/v1/index.json`)
@@ -99,7 +100,8 @@ The CaramOS App Center downloads the whole list of apps as one static file from 
 bucket, `https://apps-media.vietnamlinuxfamily.net/data/v1/index.json`, and searches it on the
 computer: no Worker, KV or D1 per search. `backend/src/lib/dump.ts` writes it:
 
-- The cron trigger in `backend/wrangler.json` runs every 30 minutes; adding, changing or deleting
+- The cron trigger in `backend/wrangler.json` runs every 15 minutes and writes this file every other
+  run (the runs in between write the community help files below); adding, changing or deleting
   an app, and changing its icon, rewrites it at once.
 - It holds every category with its number of apps, and every app without its long description,
   screenshots, reviews, licence, source code link or install command. An app's page still comes
@@ -122,6 +124,20 @@ CaramOS computers send for installers nobody has an alternative for yet.
 - API: `backend/src/routes/alternatives.ts`, `installers.ts`, `moderation.ts`; the comment at the
   top of each file lists its routes. `GET /api/alternatives/export` is what the CaramOS App Center
   downloads to recognise a Windows installer on the computer itself.
+- The requests, their comments and the history are static files in the media bucket, written by
+  `backend/src/lib/helpFiles.ts`: `data/v1/help.json`, `data/v1/help/<id>.json` (only for a request
+  with comments) and `data/v1/help-history.json`. The site and the App Center read them from
+  `https://apps-media.vietnamlinuxfamily.net`, so opening the list or a request runs no Worker, KV or
+  D1. The API is called to comment, delete, report, suggest and moderate; each change writes the
+  files it touches, and the cron writes them again every 30 minutes. They are `no-store`: the App
+  Center keeps its own copy on the computer, and that is the only cache.
+- An app name sent with "Nhờ tìm app" shows at once, and a moderator hides what does not belong; one that
+  looks like an advert or a phone number, and a sender's sixth new name in a day, wait for a moderator
+  (`showsAtOnce`, `mayName`). Installer file names always wait.
+- The site reads those files from another host, so the bucket needs its CORS rule once:
+  `npx wrangler r2 bucket cors set vnlf-app-media --file r2-cors.json` (in `backend/`).
+- Comments show at once: a verified email, 10 an hour and 30 a day per member. Reports from three
+  members take one off until a moderator keeps or hides it (Moderation, "Bình luận bị báo cáo").
 - Voting, adding, notes and proposals need a verified email. Text people type (notes, new
   program names, installer names from computers) shows only after a moderator approves it.
 - The first list comes from the old frontend list: `node tools/alternatives/make-seed.mjs`

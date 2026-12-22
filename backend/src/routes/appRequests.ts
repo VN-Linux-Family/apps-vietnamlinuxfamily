@@ -3,16 +3,17 @@
 //                                          { name, note? } -> { request: { id, state, app } }
 //   GET  /api/app-requests/status?ids=…    the App Center asks how its own requests are going; signed in, the
 //                                          account's requests come too, with the name and when it was asked
-//   GET  /api/app-requests                 the public list: being looked for (with the apps members
-//                                          suggested, POST /api/installers/requests/:id/suggest), and
-//                                          recently answered
+//   GET  /api/app-requests                 the public list as App Center 1.3 to 1.4 read it: being looked for (with the
+//                                          apps members suggested, POST /api/installers/requests/:id/suggest), and
+//                                          recently answered. Newer ones and this site read help.json (lib/helpFiles.ts)
 //   DELETE /api/app-requests/:id/account   signed in: the member no longer wants it; the account stops keeping it,
 //                                          so the member's other computers stop listing it -> { removed }
 //
 // The requests are rows of help_requests with kind 'app' (migrations/0005), moderated on the
-// Moderation page like the Windows installers: a new name stays private until a moderator approves
-// it (open, "being looked for"), then it is answered with an app of this site (resolved, outcome
-// found) or as having no Linux version (resolved, outcome no_linux).
+// Moderation page like the Windows installers. A new name shows at once (open, "being looked for"; owner 2026-12-22),
+// unless it looks like an advert or someone's details, or its sender named many today (pending, until a moderator
+// approves it); a moderator hides what does not belong. Then it is answered with an app of this site (resolved, outcome
+// found) or as having no Linux version (resolved, outcome no_linux). Notes always wait for a moderator.
 //
 // What a computer sends: the name the user typed and, if they wrote one, a note. Nothing about
 // the computer; no IP address is stored (report_limits keeps a daily hash).
@@ -31,8 +32,9 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { cachedJson, cleanText, newId, sha256Hex } from '../lib/http.ts'
 import { nameKey } from '../lib/names.ts'
-import { countReport } from '../lib/reportLimits.ts'
-import { installId, stateOf } from '../lib/appRequests.ts'
+import { countReport, mayName } from '../lib/reportLimits.ts'
+import { installId, showsAtOnce, stateOf } from '../lib/appRequests.ts'
+import { refreshHelpLater } from '../lib/helpFiles.ts'
 import { optionalAuth, requireAuth } from '../middleware/auth.ts'
 import type { Env } from '../types'
 
@@ -63,13 +65,15 @@ appRequests.post('/', optionalAuth, async (c) => {
   if (limit === 'too_many') return c.json({ error: 'Too many requests, try later', code: 'rate_limited' }, 429)
   const counted = limit === 'new'
 
-  let request = await db.prepare(`SELECT r.id, r.status, r.outcome, r.app_id, a.slug, a.name, a.flatpak_id, a.app_center_id
+  let request = await db.prepare(`SELECT r.id, r.status, r.outcome, r.app_id, r.comment_count, a.slug, a.name, a.flatpak_id, a.app_center_id
       FROM help_requests r LEFT JOIN apps a ON a.id = r.app_id WHERE r.group_key = ?`).bind(group).first<Row>()
   const statements = []
+  const fresh = !request
   if (!request) {
-    request = { id: newId(), status: 'pending', outcome: null, app_id: null }
-    statements.push(db.prepare(`INSERT INTO help_requests (id, group_key, kind, product_name, file_name, ask_count) VALUES (?, ?, 'app', ?, ?, 1)`)
-      .bind(request.id, group, name, name))
+    const status = showsAtOnce(name) && await mayName(db, who) ? 'open' : 'pending'
+    request = { id: newId(), status, outcome: null, app_id: null }
+    statements.push(db.prepare(`INSERT INTO help_requests (id, group_key, kind, product_name, file_name, ask_count, status) VALUES (?, ?, 'app', ?, ?, 1, ?)`)
+      .bind(request.id, group, name, name, status))
   } else if (counted) {
     statements.push(db.prepare(`UPDATE help_requests SET ask_count = ask_count + 1, last_asked_at = datetime('now') WHERE id = ?`).bind(request.id))
   }
@@ -85,6 +89,7 @@ appRequests.post('/', optionalAuth, async (c) => {
       .bind(request.id, member.sub, name))
   }
   if (statements.length) await db.batch(statements)
+  if (fresh && request.status === 'open') refreshHelpLater(c.env, c.executionCtx)
   return c.json({ request: answer(request), counted, linked: !!member }, 201)
 })
 
@@ -103,6 +108,8 @@ function answer(r: Row) {
   return {
     id: r.id,
     state,
+    listed: r.status === 'open' || r.status === 'resolved',
+    comments: r.comment_count || 0,
     app: state === 'found' && r.slug
       ? { slug: r.slug, name: r.name, install_id: installId(r), url: `${SITE}/app/${r.slug}` }
       : null,
@@ -113,7 +120,9 @@ function answer(r: Row) {
 // The requests of these ids (the ones this computer keeps) and, with a sign-in token, the account's newest MAX_IDS,
 // each once. The account's carry name (as the member typed it) and asked_at ("YYYY-MM-DD HH:MM:SS", UTC), so a
 // computer that did not send it can list it. With a token the answer is private and never cached (cachedJson).
-const COLUMNS = 'r.id, r.status, r.outcome, r.app_id, a.slug, a.name, a.flatpak_id, a.app_center_id'
+// listed: the name is public, so the request has a page with comments (comments: how many): the App Center tells the
+// person about new comments on what they asked for.
+const COLUMNS = 'r.id, r.status, r.outcome, r.app_id, r.comment_count, a.slug, a.name, a.flatpak_id, a.app_center_id'
 
 appRequests.get('/status', optionalAuth, (c) => cachedJson(c, 60, async () => {
   const ids = [...new Set((c.req.query('ids') || '').split(',').map(id => id.trim()).filter(id => ID.test(id)))].slice(0, MAX_IDS)

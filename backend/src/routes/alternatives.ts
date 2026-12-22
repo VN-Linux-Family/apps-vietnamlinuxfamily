@@ -8,10 +8,10 @@
 //   POST /api/alternatives/notes         a note on an alternative (waits for a moderator)
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { optionalAuth, requireAuth, requireVerified } from '../middleware/auth'
-import { cachedJson, cleanText, countToday, marks, newId } from '../lib/http'
-import { nameKey, slugify } from '../lib/names'
-import type { Env } from '../types'
+import { optionalAuth, requireAuth, requireVerified } from '../middleware/auth.ts'
+import { cachedJson, cleanText, countToday, marks, newId } from '../lib/http.ts'
+import { nameKey, slugify } from '../lib/names.ts'
+import type { Env } from '../types.ts'
 
 const alternatives = new Hono<{ Bindings: Env }>()
 
