@@ -64,6 +64,14 @@ export function cleanText(value: unknown, max: number): string {
   return value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
 }
 
+// Text of several lines (a comment): lines kept, at most one empty line in a row, no other control characters, at most
+// max characters.
+export function cleanBlock(value: unknown, max: number): string {
+  if (typeof value !== 'string') return ''
+  return value.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').replace(/[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, '')
+    .split('\n').map(line => line.trimEnd()).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, max)
+}
+
 // How many rows the member wrote into a table in the last day, for daily limits.
 export async function countToday(db: D1Database, table: string, column: string, userId: string): Promise<number> {
   const row = await db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ? AND created_at > datetime('now', '-1 day')`)

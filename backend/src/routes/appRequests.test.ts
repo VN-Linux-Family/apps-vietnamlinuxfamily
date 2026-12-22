@@ -17,7 +17,7 @@ async function world() {
   const issuer = `https://id-requests${++worlds}.test` // a fresh issuer each time: no key set cached from another test
   const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true })
   const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'ES256', use: 'sig' }
-  const db = fakeD1(['0002_alternatives.sql', '0005_app_requests.sql', '0010_app_request_accounts.sql'])
+  const db = fakeD1(['0002_alternatives.sql', '0005_app_requests.sql', '0010_app_request_accounts.sql', '0014_help_comments.sql'])
   const env = { DB: db, JWT_SECRET: 'j'.repeat(32), VNLF_ISSUER: issuer }
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input)
@@ -67,7 +67,7 @@ test('signed out, a request stays with its computer, as before', async () => {
   const lark = await w.ask('Lark')
   assert.equal(lark.state, 'searching')
   const { requests } = await w.status([lark.id])
-  assert.deepEqual(requests, [{ id: lark.id, state: 'searching', app: null }])
+  assert.deepEqual(requests, [{ id: lark.id, state: 'searching', listed: false, comments: 0, app: null }])
   assert.deepEqual((await w.status([])).requests, [])
   assert.equal((await w.db.prepare('SELECT COUNT(*) AS n FROM help_request_accounts').first<{ n: number }>())?.n, 0)
 })

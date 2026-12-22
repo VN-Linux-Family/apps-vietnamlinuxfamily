@@ -3,9 +3,9 @@
 //                                          { name, note? } -> { request: { id, state, app } }
 //   GET  /api/app-requests/status?ids=…    the App Center asks how its own requests are going; signed in, the
 //                                          account's requests come too, with the name and when it was asked
-//   GET  /api/app-requests                 the public list: being looked for (with the apps members
-//                                          suggested, POST /api/installers/requests/:id/suggest), and
-//                                          recently answered
+//   GET  /api/app-requests                 the public list as App Center 1.3 to 1.4 read it: being looked for (with the
+//                                          apps members suggested, POST /api/installers/requests/:id/suggest), and
+//                                          recently answered. Newer ones and this site read help.json (lib/helpFiles.ts)
 //   DELETE /api/app-requests/:id/account   signed in: the member no longer wants it; the account stops keeping it,
 //                                          so the member's other computers stop listing it -> { removed }
 //
@@ -33,6 +33,7 @@ import { cachedJson, cleanText, newId, sha256Hex } from '../lib/http.ts'
 import { nameKey } from '../lib/names.ts'
 import { countReport } from '../lib/reportLimits.ts'
 import { installId, stateOf } from '../lib/appRequests.ts'
+import { authorKey } from '../lib/helpFiles.ts'
 import { optionalAuth, requireAuth } from '../middleware/auth.ts'
 import type { Env } from '../types'
 
@@ -63,7 +64,7 @@ appRequests.post('/', optionalAuth, async (c) => {
   if (limit === 'too_many') return c.json({ error: 'Too many requests, try later', code: 'rate_limited' }, 429)
   const counted = limit === 'new'
 
-  let request = await db.prepare(`SELECT r.id, r.status, r.outcome, r.app_id, a.slug, a.name, a.flatpak_id, a.app_center_id
+  let request = await db.prepare(`SELECT r.id, r.status, r.outcome, r.app_id, r.comment_count, a.slug, a.name, a.flatpak_id, a.app_center_id
       FROM help_requests r LEFT JOIN apps a ON a.id = r.app_id WHERE r.group_key = ?`).bind(group).first<Row>()
   const statements = []
   if (!request) {
@@ -103,6 +104,8 @@ function answer(r: Row) {
   return {
     id: r.id,
     state,
+    listed: r.status === 'open' || r.status === 'resolved',
+    comments: r.comment_count || 0,
     app: state === 'found' && r.slug
       ? { slug: r.slug, name: r.name, install_id: installId(r), url: `${SITE}/app/${r.slug}` }
       : null,
@@ -113,7 +116,9 @@ function answer(r: Row) {
 // The requests of these ids (the ones this computer keeps) and, with a sign-in token, the account's newest MAX_IDS,
 // each once. The account's carry name (as the member typed it) and asked_at ("YYYY-MM-DD HH:MM:SS", UTC), so a
 // computer that did not send it can list it. With a token the answer is private and never cached (cachedJson).
-const COLUMNS = 'r.id, r.status, r.outcome, r.app_id, a.slug, a.name, a.flatpak_id, a.app_center_id'
+// listed: the name is public, so the request has a page with comments (comments: how many), and `me` is the member's key
+// in those comments (lib/helpFiles.ts): the App Center tells the person about new comments on what they asked for.
+const COLUMNS = 'r.id, r.status, r.outcome, r.app_id, r.comment_count, a.slug, a.name, a.flatpak_id, a.app_center_id'
 
 appRequests.get('/status', optionalAuth, (c) => cachedJson(c, 60, async () => {
   const ids = [...new Set((c.req.query('ids') || '').split(',').map(id => id.trim()).filter(id => ID.test(id)))].slice(0, MAX_IDS)
@@ -136,7 +141,7 @@ appRequests.get('/status', optionalAuth, (c) => cachedJson(c, 60, async () => {
   const requests = asked.results.map(r => account.has(r.id) ? ofAccount(account.get(r.id)!) : answer(r))
   const listed = new Set(requests.map(r => r.id))
   for (const r of mine.results) if (!listed.has(r.id)) requests.push(ofAccount(r))
-  return { requests }
+  return member ? { requests, me: await authorKey(member.sub) } : { requests }
 }))
 
 function ofAccount(r: Row) {

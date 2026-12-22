@@ -99,7 +99,8 @@ test('writeIndex writes the file with its type, no-store and its date, and each 
   assert.match(env.MEDIA.objects.get(INDEX_KEY).body, /Văn bản, bảng tính, trình chiếu/)
 })
 
-test('the cron trigger rewrites the index every 30 minutes', () => {
+// index.ts does the index at :00 and :30, the files of "Cộng đồng giúp tìm" at :15 and :45.
+test('the cron trigger runs every 15 minutes: the index every other run', () => {
   const config = JSON.parse(readFileSync(new URL('../../wrangler.json', import.meta.url), 'utf8'))
-  assert.deepEqual(config.triggers, { crons: ['*/30 * * * *'] })
+  assert.deepEqual(config.triggers, { crons: ['*/15 * * * *'] })
 })
