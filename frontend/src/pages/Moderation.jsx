@@ -9,7 +9,7 @@ import { Loading } from '../components/alt/parts'
 import { SignInNow } from '../components/SignIn'
 import './Alternatives.css'
 
-const TABS = ['apps', 'reports', 'requests', 'software', 'notes', 'uses']
+const TABS = ['apps', 'comments', 'reports', 'requests', 'software', 'notes', 'uses']
 
 export default function Moderation() {
   const { locale } = useLocale()
@@ -50,6 +50,7 @@ export default function Moderation() {
 
   const labels = {
     apps: tr(locale, 'Nhờ tìm app', 'App requests'),
+    comments: tr(locale, 'Bình luận bị báo cáo', 'Reported comments'),
     requests: tr(locale, 'Bộ cài Windows', 'Windows installers'),
     software: tr(locale, 'Phần mềm đề xuất', 'Proposed programs'),
     notes: tr(locale, 'Ghi chú', 'Notes'),
@@ -80,6 +81,20 @@ export default function Moderation() {
       {tab !== 'reports' && queue && (
         <ol className="mod-list">
           {tab === 'apps' && queue.apps.map(r => <AppRequestItem key={r.id} item={r} act={act} />)}
+          {tab === 'comments' && queue.comments.map(m => (
+            <li key={m.id} className="mod-item">
+              <p className="mod-text help-comment-text">{m.content}</p>
+              <p className="alt-muted">
+                {m.written_by} · <Link to={`/community-help/${m.request_id}`}>{m.request_name}</Link> · {roughTime(m.created_at, locale)}
+              </p>
+              <p className="alt-muted">
+                {tr(locale, `${m.report_count} người báo cáo`, m.report_count === 1 ? '1 report' : `${m.report_count} reports`)}
+                {m.status === 'held' && tr(locale, ', đang tạm ẩn', ', off the page for now')}
+              </p>
+              <Decide approveLabel={tr(locale, 'Giữ lại', 'Keep')} onApprove={() => act('comments', m.id, { action: 'keep' })}
+                onHide={() => act('comments', m.id, { action: 'hide' })} />
+            </li>
+          ))}
           {tab === 'requests' && queue.requests.map(r => <RequestItem key={r.id} item={r} act={act} />)}
           {tab === 'software' && queue.software.map(s => <SoftwareItem key={s.id} item={s} act={act} />)}
           {tab === 'notes' && queue.notes.map(n => (

@@ -62,7 +62,7 @@ app.get('/r2/*', async (c) => {
 
   const headers = new Headers()
   headers.set('Content-Type', object.httpMetadata?.contentType || 'application/octet-stream')
-  headers.set('Cache-Control', 'public, max-age=3600')
+  headers.set('Cache-Control', object.httpMetadata?.cacheControl || 'public, max-age=3600')
   return new Response(object.body, { headers })
 })
 

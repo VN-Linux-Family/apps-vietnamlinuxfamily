@@ -1,24 +1,33 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLocale } from '../i18n/useLocale.jsx'
 import { api } from '../lib/api'
 import { roughTime, tr } from '../lib/alt'
+import { findRequest, forgetHelp, getHelp, getHelpHistory } from '../lib/help'
 import { AppPicker, ContributeNotice, Loading, useContributor } from '../components/alt/parts'
+import Comments from '../components/alt/Comments'
 import { IconArrowLeft, IconChevronRight } from '../components/icons'
 import './Alternatives.css'
 
 export default function CommunityHelp() {
   const { locale } = useLocale()
-  const [requests, setRequests] = useState(null)
+  const { isLoggedIn } = useContributor()
+  const [params] = useSearchParams()
+  const [help, setHelp] = useState(null)
   const [history, setHistory] = useState(null)
-  const [apps, setApps] = useState(null)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    api.getHelpRequests().then(setRequests).catch(() => setFailed(true))
-    api.getAppRequests().then(setApps).catch(() => setApps({ searching: [], answered: [] }))
-    api.getInstallerHistory().then(setHistory).catch(() => setHistory({ events: [] }))
+    getHelp().then(setHelp).catch(() => setFailed(true))
+    getHelpHistory().then(setHistory).catch(() => setHistory({ events: [] }))
   }, [])
+
+  // App Center 1.3 to 1.4 opens ?suggest=<request id>: that request's own page now.
+  const suggest = params.get('suggest')
+  if (suggest) return <Navigate to={`/community-help/${encodeURIComponent(suggest)}`} replace />
+
+  const apps = help?.searching.filter(r => r.kind === 'app') || []
+  const programs = help?.searching.filter(r => r.kind !== 'app') || []
 
   return (
     <div className="alts container help-page">
@@ -26,14 +35,14 @@ export default function CommunityHelp() {
         <h1>{tr(locale, 'Cộng đồng giúp tìm', 'Community help')}</h1>
         <p className="alts-lead">
           {tr(locale,
-            'Người dùng CaramOS nhờ tìm theo hai cách: mở một bộ cài Windows chưa có app thay thế, hoặc tìm trong App Center mà không thấy app cần dùng. Bạn biết app Linux nào làm được việc đó thì gợi ý ở đây. Với bộ cài Windows, gợi ý đầu tiên tạo trang thay thế, và từ đó mọi máy CaramOS mở bộ cài này đều thấy.',
-            'CaramOS users ask in two ways: by opening a Windows installer with no known alternative, or by searching the App Center for an app it does not have. If you know a Linux app that does the job, suggest it here. For a Windows installer, the first suggestion creates a page for that software, and from then on every CaramOS computer that opens the installer sees it.')}
+            'Đây là những app người dùng CaramOS đang cần mà chưa cài được. Bạn biết app Linux nào dùng được, hoặc từng cài thành công, thì bấm vào app đó để gợi ý hoặc viết hướng dẫn.',
+            'These are the apps CaramOS users need and could not install yet. If you know a Linux app that works, or got one running yourself, open it to suggest an app or write down how you did it.')}
         </p>
-        {requests && (
+        {help && (
           <p className="help-counts">
-            <span><strong>{requests.counts.open}</strong> {tr(locale, 'đang cần giúp', 'waiting for help')}</span>
-            <span><strong>{requests.counts.resolved}</strong> {tr(locale, 'đã tìm được', 'answered')}</span>
-            {requests.counts.pending > 0 && <span><strong>{requests.counts.pending}</strong> {tr(locale, 'chờ duyệt tên', 'names to review')}</span>}
+            <span><strong>{help.counts.open}</strong> {tr(locale, 'đang cần giúp', 'waiting for help')}</span>
+            <span><strong>{help.counts.resolved}</strong> {tr(locale, 'đã tìm được', 'answered')}</span>
+            {help.counts.pending > 0 && <span><strong>{help.counts.pending}</strong> {tr(locale, 'chờ duyệt tên', 'names to review')}</span>}
           </p>
         )}
       </header>
@@ -42,31 +51,25 @@ export default function CommunityHelp() {
 
       <div className="help-layout">
         <div className="help-main">
-          <section>
-            <h2 className="alts-h2">{tr(locale, 'Bộ cài Windows đang cần giúp', 'Windows installers waiting for help')}</h2>
-            {!requests && !failed && <Loading />}
-            {requests && requests.open.length === 0 && (
-              <p className="alt-muted sw-empty">{tr(locale, 'Chưa có phần mềm nào đang chờ. Cảm ơn mọi người!', 'Nothing is waiting right now. Thank you all!')}</p>
-            )}
-            {requests && requests.open.length > 0 && (
-              <ol className="help-list">
-                {requests.open.map(r => <RequestRow key={r.id} request={r} />)}
-              </ol>
-            )}
-          </section>
+          {!help && !failed && <Loading />}
+          {help && help.searching.length === 0 && (
+            <p className="alt-muted sw-empty">{tr(locale, 'Chưa có app nào đang chờ. Cảm ơn mọi người!', 'Nothing is waiting right now. Thank you all!')}</p>
+          )}
+          <Requests title={tr(locale, 'App đang cần tìm', 'Apps people are looking for')} requests={apps}
+            about={tr(locale, 'Người dùng tìm trong App Center không thấy nên nhờ mọi người.', 'People searched the App Center, found nothing, and asked.')} />
+          <Requests title={tr(locale, 'Phần mềm Windows cần app thay thế', 'Windows programs that need a replacement')} requests={programs}
+            about={tr(locale, 'Người dùng mở bộ cài Windows trên CaramOS nhưng chưa ai biết app nào thay được.', 'People opened these Windows installers on CaramOS, and nobody knows a replacement yet.')} />
 
-          <AppRequests apps={apps} />
-
-          {requests?.resolved.length > 0 && (
+          {help?.answered.length > 0 && (
             <section className="help-resolved">
-              <h2 className="alts-h2">{tr(locale, 'Vừa tìm được', 'Recently answered')}</h2>
+              <h2 className="alts-h2">{tr(locale, 'Vừa có câu trả lời', 'Recently answered')}</h2>
               <ul>
-                {requests.resolved.map(r => (
+                {help.answered.map(r => (
                   <li key={r.id}>
-                    <span className="help-file">{r.file_name}</span>
+                    <Link to={`/community-help/${r.id}`}>{r.name}</Link>
                     <IconChevronRight className="help-arrow" />
-                    <Link to={`/alternatives/${r.software.slug}`}>{r.software.name}</Link>
-                    <span className="alt-muted"> · {tr(locale, `${r.ask_count} máy hỏi`, `${r.ask_count} asked`)}</span>
+                    <Answer request={r} />
+                    <CommentCount n={r.comments} />
                   </li>
                 ))}
               </ul>
@@ -75,10 +78,11 @@ export default function CommunityHelp() {
         </div>
 
         <aside className="help-side">
-          <h2 className="alts-h2">{tr(locale, 'Lịch sử', 'History')}</h2>
+          {isLoggedIn && <Helped />}
+          <h2 className="alts-h2">{tr(locale, 'Bộ cài Windows vừa mở', 'Windows installers just opened')}</h2>
           <p className="alt-muted help-side-note">
-            {tr(locale, 'Bộ cài Windows mà máy CaramOS đã mở, chỉ gồm những máy có người dùng đồng ý gửi. Không ghi máy nào, người nào.',
-              'Windows installers opened on CaramOS computers whose users agreed to share. Which computer or person is never recorded.')}
+            {tr(locale, 'Chỉ gồm những máy có người dùng đồng ý gửi. Không ghi máy nào, người nào.',
+              'Only from computers whose users agreed to share. Which computer or person is never recorded.')}
           </p>
           {!history && <Loading />}
           {history && history.events.length === 0 && <p className="alt-muted">{tr(locale, 'Chưa có gì.', 'Nothing yet.')}</p>}
@@ -104,159 +108,133 @@ export default function CommunityHelp() {
   )
 }
 
-// "Nhờ tìm app": apps CaramOS users looked for in the App Center and did not find. Moderators
-// answer them (Moderation page); the App Center of the computers that asked shows the answer.
-function AppRequests({ apps }) {
+function CommentCount({ n }) {
   const { locale } = useLocale()
-  // The App Center's "Help others find" links here with ?suggest=<request id>: that request opens with its suggest box.
-  const [params] = useSearchParams()
-  const opened = params.get('suggest')
-  if (!apps || (apps.searching.length === 0 && apps.answered.length === 0)) return null
+  if (!n) return null
+  return <span className="alt-muted">{tr(locale, `${n} bình luận`, n === 1 ? '1 comment' : `${n} comments`)}</span>
+}
+
+// What a request came to: the app found, no Linux version, or the page of alternatives of a Windows program.
+function Answer({ request }) {
+  const { locale } = useLocale()
+  if (request.app) return <Link to={`/app/${request.app.slug}`}>{request.app.name}</Link>
+  if (request.state === 'no_linux') return <span className="alt-muted">{tr(locale, 'Chưa có bản Linux', 'No Linux version yet')}</span>
+  if (request.software) return <Link to={`/alternatives/${request.software}`}>{tr(locale, 'Xem app thay thế', 'See the alternatives')}</Link>
+  return null
+}
+
+function Requests({ title, about, requests }) {
+  const { locale } = useLocale()
+  if (!requests.length) return null
   return (
-    <section className="help-apps">
-      <h2 className="alts-h2">{tr(locale, 'App người dùng CaramOS đang nhờ tìm', 'Apps CaramOS users are asking for')}</h2>
-      <p className="alt-muted">
-        {tr(locale, 'Gõ tìm trong App Center mà không thấy thì người dùng bấm “Nhờ tìm app”. Bạn biết bản Linux của app đó, hoặc app Linux làm được việc của nó, thì bấm “Gợi ý app Linux”. Người kiểm duyệt xem gợi ý rồi trả lời, và App Center của các máy đã hỏi hiện câu trả lời kèm nút Cài đặt.',
-          'When the App Center finds nothing, its user can press “Ask for an app”. If you know the app’s Linux version, or a Linux app that does its job, press “Suggest a Linux app”. A moderator reads the suggestions and answers, and the App Center of every computer that asked shows the answer with an Install button.')}
-      </p>
-      {apps.searching.length > 0 && (
-        <ol className="help-list">
-          {apps.searching.map(r => <AppRequestRow key={r.id} request={r} opened={r.id === opened} />)}
-        </ol>
-      )}
-      {apps.answered.length > 0 && (
-        <ul className="help-resolved">
-          {apps.answered.map(r => (
-            <li key={r.id}>
-              <span>{r.name}</span>
-              <IconChevronRight className="help-arrow" />
-              {r.app
-                ? <Link to={`/app/${r.app.slug}`}>{r.app.name}</Link>
-                : <span className="alt-muted">{tr(locale, 'Chưa có bản Linux', 'No Linux version yet')}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
+    <section className="help-group">
+      <h2 className="alts-h2">{title}</h2>
+      <p className="alt-muted">{about}</p>
+      <ol className="help-list">
+        {requests.map(r => (
+          <li key={r.id} className="help-row">
+            <div className="help-row-top">
+              <div className="help-row-text">
+                <Link to={`/community-help/${r.id}`} className="help-row-name">{r.name}</Link>
+                <Facts request={r} />
+              </div>
+              <div className="help-row-count">
+                <strong>{r.asks}</strong>
+                <span>{tr(locale, 'lượt hỏi', r.asks === 1 ? 'ask' : 'asks')}</span>
+              </div>
+            </div>
+            <div className="help-row-actions">
+              <span className="alt-muted">
+                {tr(locale, 'Hỏi gần nhất: ', 'Last asked: ')}{roughTime(r.last_asked_at, locale)}
+              </span>
+              <CommentCount n={r.comments} />
+            </div>
+          </li>
+        ))}
+      </ol>
     </section>
   )
 }
 
-function AppRequestRow({ request, opened = false }) {
+// The maker and the file of a Windows program, what people use it for, and the apps already suggested.
+function Facts({ request }) {
   const { locale } = useLocale()
-  const [open, setOpen] = useState(opened)
-  const row = useRef(null)
-  useEffect(() => {
-    if (opened) row.current?.scrollIntoView({ block: 'center' })
-  }, [opened])
+  const file = request.file_name && request.file_name !== request.name
   return (
-    <li className="help-row" id={request.id} ref={row}>
-      <div className="help-row-top">
-        <div className="help-row-text">
-          <span className="help-row-name">{request.name}</span>
-          {request.notes.length > 0 && <p className="help-row-meta">{request.notes.join(' · ')}</p>}
-        </div>
-        <div className="help-row-count">
-          <strong>{request.ask_count}</strong>
-          <span>{tr(locale, 'máy hỏi', 'asked')}</span>
-        </div>
-      </div>
-      {request.suggested.length > 0 && (
+    <>
+      {(request.vendor || file) && (
         <p className="help-row-meta">
-          {tr(locale, 'Đã gợi ý: ', 'Suggested: ')}
-          {request.suggested.map((app, i) => (
-            <span key={app.slug}>{i > 0 && ', '}<Link to={`/app/${app.slug}`}>{app.name}</Link></span>
-          ))}
-          {request.software && (
-            <> · <Link to={`/alternatives/${request.software.slug}`}>{tr(locale, 'bình chọn', 'vote')}</Link></>
-          )}
+          {request.vendor}{request.vendor && file && ' · '}{file && <span className="help-file">{request.file_name}</span>}
         </p>
       )}
-      <div className="help-row-actions">
-        <span className="alt-muted">{tr(locale, 'Hỏi gần nhất: ', 'Last asked: ')}{roughTime(request.last_asked_at, locale)}</span>
-        {!open && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen(true)}>
-            {tr(locale, 'Gợi ý app Linux', 'Suggest a Linux app')}
-          </button>
-        )}
-      </div>
-      {open && <SuggestBox request={{ id: request.id, product_name: request.name }} forApp onCancel={() => setOpen(false)} />}
-    </li>
-  )
-}
-
-function RequestRow({ request }) {
-  const { locale } = useLocale()
-  const [open, setOpen] = useState(false)
-  const title = request.product_name || request.file_name
-  return (
-    <li className="help-row" id={request.id}>
-      <div className="help-row-top">
-        <div className="help-row-text">
-          <Link to={`/community-help/${request.id}`} className="help-row-name">{title}</Link>
-          <p className="help-row-meta">
-            {request.vendor && <>{request.vendor} · </>}
-            <span className="help-file">{request.file_name}</span>
-          </p>
-        </div>
-        <div className="help-row-count">
-          <strong>{request.ask_count}</strong>
-          <span>{tr(locale, 'máy hỏi', 'asked')}</span>
-        </div>
-      </div>
-      {request.uses.length > 0 && (
-        <ul className="alt-notes">
-          {request.uses.map((u, i) => <li key={i}><span className="alt-muted">{tr(locale, 'Dùng để: ', 'Used for: ')}</span>{u}</li>)}
-        </ul>
+      {request.notes?.length > 0 && (
+        <p className="help-row-said">{tr(locale, 'Dùng để: ', 'Used for: ')}{request.notes.join('; ')}</p>
       )}
-      <div className="help-row-actions">
-        <span className="alt-muted">{tr(locale, 'Hỏi gần nhất: ', 'Last asked: ')}{roughTime(request.last_asked_at, locale)}</span>
-        {!open && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen(true)}>
-            {tr(locale, 'Gợi ý app Linux', 'Suggest a Linux app')}
-          </button>
-        )}
-      </div>
-      {open && <SuggestBox request={request} onCancel={() => setOpen(false)} />}
-    </li>
+      {request.suggested?.length > 0 && (
+        <p className="help-row-said">
+          {tr(locale, 'Đã gợi ý: ', 'Suggested: ')}{request.suggested.map(app => app.name).join(', ')}
+        </p>
+      )}
+    </>
   )
 }
 
-// forApp: an App Center request ("Nhờ tìm app"): the app itself or one that does its job; one not on
-// the site yet is sent with Submit an app first.
-function SuggestBox({ request, onCancel, forApp = false }) {
+// The requests this member helped with. Asked once a visit (it needs the API and the database), and again after a
+// suggestion or comment of theirs: each of those opens the page anew.
+function Helped() {
   const { locale } = useLocale()
-  const navigate = useNavigate()
+  const [helped, setHelped] = useState(null)
+  useEffect(() => { api.getHelped().then(r => setHelped(r.helped)).catch(() => setHelped([])) }, [])
+  if (!helped?.length) return null
+  return (
+    <section className="help-mine">
+      <h2 className="alts-h2">{tr(locale, 'Bạn đã tìm hộ', 'You helped with')}</h2>
+      <ul>
+        {helped.map(r => (
+          <li key={r.id}>
+            <Link to={`/community-help/${r.id}`}>{r.name}</Link>
+            <span className="alt-muted">
+              {[
+                r.suggested.length > 0 && tr(locale, `Bạn gợi ý ${r.suggested.join(', ')}`, `You suggested ${r.suggested.join(', ')}`),
+                r.comments > 0 && tr(locale, `Bạn viết ${r.comments} bình luận`, r.comments === 1 ? 'You wrote 1 comment' : `You wrote ${r.comments} comments`),
+                { searching: tr(locale, 'Vẫn đang tìm', 'Still being looked for'), found: tr(locale, 'Đã tìm được', 'Found'),
+                  no_linux: tr(locale, 'Chưa có bản Linux', 'No Linux version yet') }[r.state],
+              ].filter(Boolean).join('. ')}.
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+// The app itself, or one that does its job, from the site's apps; one not on the site yet is sent with Submit an app
+// first.
+function SuggestBox({ request, onSuggested }) {
+  const { locale } = useLocale()
   const { canContribute } = useContributor()
-  const [error, setError] = useState('')
+  const [state, setState] = useState('')
   if (!canContribute) return <ContributeNotice action={tr(locale, 'gợi ý app', 'suggest apps')} />
   const pick = async (app) => {
-    setError('')
+    setState('')
     try {
-      const res = await api.suggestForRequest(request.id, app.id)
-      navigate(`/alternatives/${res.software.slug}`)
+      await api.suggestForRequest(request.id, app.id)
+      forgetHelp()
+      setState(tr(locale, `Đã gợi ý ${app.name}. Cảm ơn bạn!`, `You suggested ${app.name}. Thank you!`))
+      onSuggested(app)
     } catch {
-      setError(tr(locale, 'Chưa gửi được, thử lại sau.', 'Could not send; try again later.'))
+      setState(tr(locale, 'Chưa gửi được, thử lại sau.', 'Could not send; try again later.'))
     }
   }
   return (
     <div className="help-suggest">
+      <AppPicker onPick={pick} />
       <p className="alt-muted">
-        {forApp
-          ? tr(locale, `Bản Linux của ${request.product_name}, hoặc app Linux làm được việc của nó, là app nào? Chọn trong các app của trang.`,
-            `Which app is ${request.product_name}’s Linux version, or a Linux app that does its job? Pick one of the site’s apps.`)
-          : tr(locale, `App Linux nào làm được việc của ${request.product_name || request.file_name}? Chọn trong các app của trang.`,
-            `Which Linux app does what ${request.product_name || request.file_name} does? Pick one of the site's apps.`)}
+        {tr(locale, 'App chưa có trên trang? ', 'Not on the site yet? ')}
+        <Link to="/submit">{tr(locale, 'Gửi app mới', 'Submit the app')}</Link>
+        {tr(locale, ', duyệt xong thì quay lại gợi ý.', ', then suggest it here once it is approved.')}
       </p>
-      <AppPicker onPick={pick} autoFocus={!!onCancel} />
-      {forApp && (
-        <p className="alt-muted">
-          {tr(locale, 'App chưa có trên trang? ', 'Not on the site yet? ')}
-          <Link to="/submit">{tr(locale, 'Gửi app mới', 'Submit the app')}</Link>
-          {tr(locale, ', duyệt xong thì quay lại gợi ý.', ', then suggest it here once it is approved.')}
-        </p>
-      )}
-      {onCancel && <button type="button" className="alt-link-btn" onClick={onCancel}>{tr(locale, 'Thôi', 'Cancel')}</button>}
-      {error && <p className="alt-notice">{error}</p>}
+      {state && <p className="alt-notice" role="status">{state}</p>}
     </div>
   )
 }
@@ -296,13 +274,25 @@ function HistoryItem({ event }) {
   return null
 }
 
-// One request, the page a CaramOS user gets after asking.
+// One request: who needs it, the apps suggested, and the comments. The App Center opens this page after someone asked,
+// and from "Tìm hộ người khác".
 export function HelpRequest() {
   const { id } = useParams()
   const { locale } = useLocale()
   const [request, setRequest] = useState(null)
   const [error, setError] = useState(null)
-  useEffect(() => { api.getHelpRequest(id).then(setRequest).catch(err => setError(err.status || 500)) }, [id])
+  useEffect(() => {
+    let left = false
+    setRequest(null)
+    setError(null)
+    // The list holds nearly every request that has a page; the API answers for the others (waiting for a moderator,
+    // or answered long ago).
+    getHelp().catch(() => null)
+      .then(help => (help && findRequest(help, id)) || api.getHelpRequest(id))
+      .then(found => { if (!left) setRequest(found) })
+      .catch(err => { if (!left) setError(err.status || 500) })
+    return () => { left = true }
+  }, [id])
 
   const back = (
     <Link to="/community-help" className="alt-back"><IconArrowLeft /> {tr(locale, 'Cộng đồng giúp tìm', 'Community help')}</Link>
@@ -311,54 +301,74 @@ export function HelpRequest() {
     return (
       <div className="alts container">
         {back}
-        <h1 className="sw-title">{tr(locale, 'Không tìm thấy yêu cầu này', 'Request not found')}</h1>
+        <h1 className="sw-title">
+          {error === 404 ? tr(locale, 'Không tìm thấy yêu cầu này', 'Request not found') : tr(locale, 'Chưa tải được', 'Could not load')}
+        </h1>
       </div>
     )
   }
   if (!request) return <div className="alts container">{back}<Loading /></div>
 
-  if (request.status === 'pending') {
+  if (request.state === 'pending') {
     return (
       <div className="alts container sw-page">
         {back}
         <h1 className="sw-title">{tr(locale, 'Đã nhận lời nhờ của bạn', 'Your request is in')}</h1>
         <p className="alts-lead">
           {tr(locale,
-            'Người kiểm duyệt sẽ xem tên phần mềm trước, rồi yêu cầu hiện trên trang Cộng đồng giúp tìm để mọi người gợi ý. Khi có người tìm được, mở lại bộ cài trên CaramOS là thấy app thay thế.',
-            'A moderator reads the software name first; then the request shows on the Community help page for everyone to suggest. Once someone finds one, open the installer again on CaramOS to see the alternative.')}
+            'Người kiểm duyệt xem tên trước, rồi lời nhờ hiện trên trang Cộng đồng giúp tìm để mọi người gợi ý và viết hướng dẫn.',
+            'A moderator reads the name first; then the request shows on the Community help page for everyone to suggest apps and write down how to install it.')}
         </p>
-        <p className="alt-muted">{tr(locale, `${request.ask_count} máy đã hỏi.`, `${request.ask_count} computers asked.`)}</p>
+        <p className="alt-muted">{tr(locale, `${request.asks} lượt hỏi.`, request.asks === 1 ? 'Asked once.' : `Asked ${request.asks} times.`)}</p>
       </div>
     )
   }
 
+  const suggested = (app) => setRequest(r => (r.suggested?.some(s => s.slug === app.slug) ? r
+    : { ...r, suggested: [...(r.suggested || []), { slug: app.slug, name: app.name, votes: 1 }] }))
+  const answered = request.state !== 'searching'
+
   return (
     <div className="alts container sw-page">
       {back}
-      <h1 className="sw-title">{request.product_name || request.file_name}</h1>
-      <p className="sw-meta">
-        {request.vendor && <>{request.vendor} · </>}<span className="help-file">{request.file_name}</span>
-      </p>
+      <h1 className="sw-title">{request.name}</h1>
+      <Facts request={{ ...request, suggested: [] }} />
       <p className="alt-muted">
-        {tr(locale, `${request.ask_count} máy đã hỏi · lần đầu ${roughTime(request.first_asked_at, locale).toLowerCase()}`,
-          `${request.ask_count} computers asked · first ${roughTime(request.first_asked_at, locale).toLowerCase()}`)}
+        {tr(locale, `${request.asks} lượt hỏi, gần nhất: ${roughTime(request.last_asked_at, locale).toLowerCase()}`,
+          `${request.asks === 1 ? 'Asked once' : `Asked ${request.asks} times`}, last: ${roughTime(request.last_asked_at, locale).toLowerCase()}`)}
       </p>
-      {request.uses.length > 0 && (
-        <ul className="alt-notes">
-          {request.uses.map((u, i) => <li key={i}><span className="alt-muted">{tr(locale, 'Dùng để: ', 'Used for: ')}</span>{u}</li>)}
-        </ul>
-      )}
-      {request.software ? (
+      {answered && (
         <p className="alt-notice">
-          {tr(locale, 'Đã tìm được app thay thế: ', 'Alternatives found: ')}
-          <Link to={`/alternatives/${request.software.slug}`}>{tr(locale, `xem trang ${request.software.name}`, `see ${request.software.name}`)}</Link>
+          {request.state === 'no_linux'
+            ? tr(locale, 'App này chưa có bản Linux.', 'This app has no Linux version yet.')
+            : <>{tr(locale, 'Đã tìm được: ', 'Found: ')}<Answer request={request} /></>}
         </p>
-      ) : (
-        <section className="sw-section">
-          <h2 className="alts-h2">{tr(locale, 'Gợi ý app Linux', 'Suggest a Linux app')}</h2>
-          <SuggestBox request={request} />
-        </section>
       )}
+
+      <section className="sw-section">
+        <h2 className="alts-h2">{tr(locale, 'App được gợi ý', 'Suggested apps')}</h2>
+        {request.suggested?.length > 0 ? (
+          <ul className="help-suggested">
+            {request.suggested.map(app => (
+              <li key={app.slug}>
+                <Link to={`/app/${app.slug}`}>{app.name}</Link>
+                {app.votes > 1 && <span className="alt-muted">{tr(locale, `${app.votes} phiếu`, `${app.votes} votes`)}</span>}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="alt-muted">{tr(locale, `Bản Linux của ${request.name}, hoặc app làm được việc tương tự, là app nào?`,
+            `Which app is ${request.name} on Linux, or does the same job?`)}</p>
+        )}
+        {request.suggested?.length > 0 && request.software && (
+          <p className="alt-muted">
+            <Link to={`/alternatives/${request.software}`}>{tr(locale, 'Bình chọn app nào thay được', 'Vote for the app that replaces it')}</Link>
+          </p>
+        )}
+        {(!answered || request.kind !== 'app') && <SuggestBox request={request} onSuggested={suggested} />}
+      </section>
+
+      <Comments requestId={request.id} />
     </div>
   )
 }
