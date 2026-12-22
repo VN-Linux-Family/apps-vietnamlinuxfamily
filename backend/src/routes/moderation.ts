@@ -13,7 +13,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { requireAuth, requireModerator } from '../middleware/auth.ts'
 import { cleanText } from '../lib/http.ts'
-import { refreshHelpLater, writeThread } from '../lib/helpFiles.ts'
+import { refreshHelpLater, threadKey, writeThread } from '../lib/helpFiles.ts'
 import { groupKey, nameKey } from '../lib/names.ts'
 import { suggestionsOf } from './appRequests.ts'
 import { setStatus } from './help.ts'
@@ -130,6 +130,10 @@ moderation.post('/requests/:id', async (c) => {
   const db = c.env.DB
   const request = await db.prepare('SELECT * FROM help_requests WHERE id = ?').bind(c.req.param('id')).first<Row>()
   if (!request) return c.json({ error: 'Not found' }, 404)
+  // Its comments go with the request: no file for a hidden one, and back once it is shown again.
+  if (request.comment_count) {
+    c.executionCtx.waitUntil(body.data.action === 'hide' ? c.env.MEDIA.delete(threadKey(request.id)) : writeThread(c.env, request.id))
+  }
   if (request.kind === 'app') return answerAppRequest(c, db, request, body.data)
   if (body.data.action === 'found' || body.data.action === 'no_linux') return c.json({ error: 'Not an app request' }, 400)
   const product = body.data.product_name !== undefined ? cleanText(body.data.product_name, 120) || null : request.product_name

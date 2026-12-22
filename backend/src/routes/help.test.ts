@@ -23,7 +23,7 @@ async function world() {
     if (media.fail) throw new Error('R2 is down')
     media.puts.push(key)
     files.set(key, { body, options })
-  } }
+  }, async delete(key: string) { files.delete(key) } }
   const env = { DB: db, MEDIA: media, JWT_SECRET: 'j'.repeat(32) }
   const later: Promise<unknown>[] = []
   const ctx = { waitUntil: (p: Promise<unknown>) => { later.push(p) }, passThroughOnException() {} }
@@ -166,6 +166,17 @@ test('approving a name, and suggesting an app, write the list again', async () =
   assert.ok(!list.searching.some((r: any) => r.id === TAILSCALE))
   assert.deepEqual(list.answered.map((r: any) => [r.id, r.state, r.app]),
     [[TAILSCALE, 'found', { slug: 'tailscale', name: 'Tailscale', install_id: 'com.tailscale.App' }]])
+})
+
+test('hiding a request takes its comments file away; showing it again brings it back', async () => {
+  const w = await world()
+  await w.call('POST', `/help/${TAILSCALE}/comments`, 'u1', { content: 'Dùng apt' })
+  await w.call('POST', `/moderation/requests/${TAILSCALE}`, 'mod', { action: 'hide' })
+  assert.equal(w.file(threadKey(TAILSCALE)), null)
+  assert.equal((await w.call('GET', `/help/${TAILSCALE}`)).status, 404)
+  assert.equal((await w.call('POST', `/help/${TAILSCALE}/comments`, 'u2', { content: 'Còn đây không?' })).status, 404)
+  await w.call('POST', `/moderation/requests/${TAILSCALE}`, 'mod', { action: 'approve' })
+  assert.equal(w.file(threadKey(TAILSCALE)).comments.length, 1)
 })
 
 test('what I helped with: suggestions and comments, one row a request, newest first, only mine', async () => {
