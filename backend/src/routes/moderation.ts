@@ -49,7 +49,8 @@ moderation.get('/queue', async (c) => {
       FROM help_request_uses u JOIN help_requests r ON r.id = u.request_id
       WHERE u.status = 'pending' AND r.status <> 'hidden' ORDER BY u.created_at`).all<Row>(),
   ])
-  // App requests wait twice: a new name is approved (or hidden), then answered once the app is found.
+  // App requests: a name held back (routes/appRequests.ts) is approved or hidden first; open ones are answered once the
+  // app is found, or hidden when they do not belong.
   const apps = await db.prepare(`SELECT r.id, r.product_name AS name, r.status, r.ask_count, r.first_asked_at, r.last_asked_at,
       (SELECT GROUP_CONCAT(u.content, ' | ') FROM help_request_uses u WHERE u.request_id = r.id AND u.status <> 'hidden') AS notes
     FROM help_requests r WHERE r.kind = 'app' AND r.status IN ('pending', 'open')

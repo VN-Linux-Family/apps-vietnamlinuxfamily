@@ -10,9 +10,10 @@
 //                                          so the member's other computers stop listing it -> { removed }
 //
 // The requests are rows of help_requests with kind 'app' (migrations/0005), moderated on the
-// Moderation page like the Windows installers: a new name stays private until a moderator approves
-// it (open, "being looked for"), then it is answered with an app of this site (resolved, outcome
-// found) or as having no Linux version (resolved, outcome no_linux).
+// Moderation page like the Windows installers. A new name shows at once (open, "being looked for"; owner 2026-12-22),
+// unless it looks like an advert or someone's details, or its sender named many today (pending, until a moderator
+// approves it); a moderator hides what does not belong. Then it is answered with an app of this site (resolved, outcome
+// found) or as having no Linux version (resolved, outcome no_linux). Notes always wait for a moderator.
 //
 // What a computer sends: the name the user typed and, if they wrote one, a note. Nothing about
 // the computer; no IP address is stored (report_limits keeps a daily hash).
@@ -31,8 +32,9 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { cachedJson, cleanText, newId, sha256Hex } from '../lib/http.ts'
 import { nameKey } from '../lib/names.ts'
-import { countReport } from '../lib/reportLimits.ts'
-import { installId, stateOf } from '../lib/appRequests.ts'
+import { countReport, mayName } from '../lib/reportLimits.ts'
+import { installId, showsAtOnce, stateOf } from '../lib/appRequests.ts'
+import { refreshHelpLater } from '../lib/helpFiles.ts'
 import { optionalAuth, requireAuth } from '../middleware/auth.ts'
 import type { Env } from '../types'
 
@@ -66,10 +68,12 @@ appRequests.post('/', optionalAuth, async (c) => {
   let request = await db.prepare(`SELECT r.id, r.status, r.outcome, r.app_id, r.comment_count, a.slug, a.name, a.flatpak_id, a.app_center_id
       FROM help_requests r LEFT JOIN apps a ON a.id = r.app_id WHERE r.group_key = ?`).bind(group).first<Row>()
   const statements = []
+  const fresh = !request
   if (!request) {
-    request = { id: newId(), status: 'pending', outcome: null, app_id: null }
-    statements.push(db.prepare(`INSERT INTO help_requests (id, group_key, kind, product_name, file_name, ask_count) VALUES (?, ?, 'app', ?, ?, 1)`)
-      .bind(request.id, group, name, name))
+    const status = showsAtOnce(name) && await mayName(db, who) ? 'open' : 'pending'
+    request = { id: newId(), status, outcome: null, app_id: null }
+    statements.push(db.prepare(`INSERT INTO help_requests (id, group_key, kind, product_name, file_name, ask_count, status) VALUES (?, ?, 'app', ?, ?, 1, ?)`)
+      .bind(request.id, group, name, name, status))
   } else if (counted) {
     statements.push(db.prepare(`UPDATE help_requests SET ask_count = ask_count + 1, last_asked_at = datetime('now') WHERE id = ?`).bind(request.id))
   }
@@ -85,6 +89,7 @@ appRequests.post('/', optionalAuth, async (c) => {
       .bind(request.id, member.sub, name))
   }
   if (statements.length) await db.batch(statements)
+  if (fresh && request.status === 'open') refreshHelpLater(c.env, c.executionCtx)
   return c.json({ request: answer(request), counted, linked: !!member }, 201)
 })
 

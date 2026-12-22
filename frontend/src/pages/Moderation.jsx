@@ -64,8 +64,8 @@ export default function Moderation() {
       <h1 className="sw-title">{tr(locale, 'Kiểm duyệt', 'Moderation')}</h1>
       <p className="alts-lead">
         {tr(locale,
-          'Chữ người dùng tự gõ (tên phần mềm, ghi chú, tên file từ máy CaramOS) chỉ hiện công khai sau khi được duyệt. Ẩn những gì có tên người, tên công ty nội bộ, quảng cáo hay lời lẽ không hay.',
-          'Text people typed (program names, notes, file names from CaramOS computers) goes public only once approved. Hide anything with personal or internal company names, ads or rude words.')}
+          'Tên app nhờ tìm và bình luận hiện công khai ngay. Tên file bộ cài, phần mềm đề xuất và ghi chú chỉ hiện sau khi được duyệt. Ẩn những gì có tên người, tên công ty nội bộ, quảng cáo hay lời lẽ không hay.',
+          'App names people ask for and comments show at once. Installer file names, proposed programs and notes show only once approved. Hide anything with personal or internal company names, ads or rude words.')}
       </p>
       <div className="mod-tabs" role="tablist">
         {TABS.map(t => (

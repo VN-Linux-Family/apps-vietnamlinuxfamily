@@ -131,6 +131,9 @@ CaramOS computers send for installers nobody has an alternative for yet.
   D1. The API is called to comment, delete, report, suggest and moderate; each change writes the
   files it touches, and the cron writes them again every 30 minutes. They are `no-store`: the App
   Center keeps its own copy on the computer, and that is the only cache.
+- An app name sent with "Nhờ tìm app" shows at once, and a moderator hides what does not belong; one that
+  looks like an advert or a phone number, and a sender's sixth new name in a day, wait for a moderator
+  (`showsAtOnce`, `mayName`). Installer file names always wait.
 - The site reads those files from another host, so the bucket needs its CORS rule once:
   `npx wrangler r2 bucket cors set vnlf-app-media --file r2-cors.json` (in `backend/`).
 - Comments show at once: a verified email, 10 an hour and 30 a day per member. Reports from three

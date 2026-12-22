@@ -100,8 +100,8 @@ export default function CommunityHelp() {
           <li>{tr(locale, 'Chỉ gửi khi người dùng bấm “Nhờ cộng đồng tìm giúp”, hoặc đã tự tích ô “Luôn gửi”.', 'Only when its user presses “Ask the community”, or has ticked “Always share”.')}</li>
           <li>{tr(locale, 'Tên file bộ cài (không có thư mục), tên sản phẩm và tên hãng ghi trong file, và câu “dùng để làm gì” nếu người dùng viết.', 'The installer’s file name (no folder), the product and company names written in the file, and “what it is for” if the user wrote it.')}</li>
           <li>{tr(locale, 'Không gửi tên máy, tài khoản hay file nào khác. Trang không lưu địa chỉ IP.', 'No computer name, account or other file. The site does not store IP addresses.')}</li>
-          <li>{tr(locale, 'Tên mới chỉ hiện ở đây sau khi người kiểm duyệt xem, vì tên file đôi khi có tên công ty hay tên người.', 'New names show here only after a moderator has read them, since file names sometimes contain a company or person’s name.')}</li>
-          <li>{tr(locale, 'Với “Nhờ tìm app” trong App Center: chỉ gửi tên app người dùng gõ và ghi chú nếu có.', 'For “Ask for an app” in the App Center: only the app name the user typed, and a note if they wrote one.')}</li>
+          <li>{tr(locale, 'Tên bộ cài chỉ hiện ở đây sau khi người kiểm duyệt xem, vì tên file đôi khi có tên công ty hay tên người.', 'Installer names show here only after a moderator has read them, since file names sometimes contain a company or person’s name.')}</li>
+          <li>{tr(locale, 'Với “Nhờ tìm app” trong App Center: chỉ gửi tên app người dùng gõ và ghi chú nếu có. Tên app hiện ở đây ngay, ghi chú thì chờ duyệt.', 'For “Ask for an app” in the App Center: only the app name the user typed, and a note if they wrote one. The name shows here at once; the note waits for a moderator.')}</li>
         </ul>
       </section>
     </div>
